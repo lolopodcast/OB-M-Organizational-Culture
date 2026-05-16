@@ -1,0 +1,1896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OBM · 組織行為與管理 · Interactive Learning</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: { extend: { fontFamily: { sans: ['Inter','sans-serif'], serif: ['Merriweather','serif'] } } }
+}
+</script>
+<style>
+  body { font-family: 'Inter', sans-serif; overflow-x: hidden; }
+  .font-serif { font-family: 'Merriweather', serif; }
+  @keyframes fadeInUp { from{opacity:0;transform:translateY(15px)} to{opacity:1;transform:translateY(0)} }
+  .animate-fade-in { animation: fadeInUp 0.5s ease-out forwards; }
+  .perspective { perspective: 1000px; }
+  .transform-style-3d { transform-style: preserve-3d; }
+  .backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .rotate-y-180 { transform: rotateY(180deg); }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+  .dark ::-webkit-scrollbar-thumb { background: #475569; }
+  ::selection { background: #004030; color: #fff; }
+  .dark ::selection { background: #D8C3A5; color: #004030; }
+  header, footer, button, [role="button"], .ui-decoration { -webkit-user-select: none; user-select: none; }
+  input, textarea, select { -webkit-user-select: text; user-select: text; }
+  .toast-pop { animation: toastPop .25s ease-out; }
+  @keyframes toastPop { from {opacity:0;transform:translateY(20px)} to {opacity:1;transform:translateY(0)} }
+</style>
+</head>
+<body class="bg-[#f4f4f4] dark:bg-[#121212]">
+<div id="root"></div>
+
+<script>
+// ============================================
+// 前端防禦層 (Security Layer)
+// ============================================
+(function(){
+  const ALLOWED = ['lolopodcast.github.io','localhost','127.0.0.1',''];
+  const REDIRECT = 'https://www.ibs.ncnu.edu.tw/index.php/faculty/tenured-professor/299-smlo';
+  const host = location.hostname;
+  if (!ALLOWED.some(d => host === d || (d && host.endsWith('.'+d)))) {
+    document.body.innerHTML = '<div style="text-align:center;padding:60px;font-family:sans-serif;color:#004030"><h1>Access Denied</h1><p>This resource is not authorised on this domain.</p></div>';
+    setTimeout(() => location.href = REDIRECT, 3000);
+    return;
+  }
+  if (window.self !== window.top) {
+    try { window.top.location.href = window.self.location.href; }
+    catch(e) { document.body.innerHTML = '<div style="text-align:center;padding:60px"><h1>Frame Blocked</h1><p>This content cannot be embedded.</p></div>'; }
+  }
+})();
+
+const COPYRIGHT_MSG = 'Intellectual Property of Prof. Shihmin Lo';
+window._showToast = null;
+const showCopyrightToast = () => { if (window._showToast) window._showToast(COPYRIGHT_MSG); };
+
+document.addEventListener('contextmenu', e => {
+  const sel = window.getSelection().toString().trim();
+  const isImg = e.target.tagName === 'IMG' || e.target.closest('svg');
+  if (sel.length > 0) return true;
+  if (isImg) { e.preventDefault(); showCopyrightToast(); return; }
+  e.preventDefault(); showCopyrightToast();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'F12') { e.preventDefault(); showCopyrightToast(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'u') { e.preventDefault(); showCopyrightToast(); return; }
+  if (e.ctrlKey && e.shiftKey && ['i','j','c'].includes(e.key.toLowerCase())) { e.preventDefault(); showCopyrightToast(); return; }
+});
+document.addEventListener('dragstart', e => {
+  if (e.target.tagName === 'IMG' || e.target.closest('svg')) e.preventDefault();
+});
+
+// 學號/姓名清理
+const sanitizeStudentId = (v) => v.replace(/[^0-9]/g, '').slice(0, 12);
+const sanitizeName = (v) => v.replace(/[<>"'&\\]/g, '').slice(0, 50);
+</script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ============================================
+// 常數定義
+// ============================================
+const NUM_LEARN = 6;
+const TOTAL = 1 + NUM_LEARN + 3;
+const IDX_LAB = NUM_LEARN + 1;
+const IDX_RES = NUM_LEARN + 2;
+const IDX_ANA = NUM_LEARN + 3;
+
+// ============================================
+// 答案混淆層 XOR + Base64
+// ============================================
+const _SALT = 'OBM2026';
+const _e = (s, n) => {
+  const p = s + ':' + n;
+  let r = '';
+  for (let i = 0; i < p.length; i++)
+    r += String.fromCharCode(p.charCodeAt(i) ^ ((i + 7) * 3 & 0xFF));
+  return btoa(r);
+};
+const _d = (token) => {
+  const decoded = atob(token);
+  let r = '';
+  for (let i = 0; i < decoded.length; i++)
+    r += String.fromCharCode(decoded.charCodeAt(i) ^ ((i + 7) * 3 & 0xFF));
+  return parseInt(r.split(':')[1], 10);
+};
+const _A0 = _e(_SALT, 0), _A1 = _e(_SALT, 1), _A2 = _e(_SALT, 2), _A3 = _e(_SALT, 3);
+
+// ============================================
+// 雙語 dict
+// ============================================
+const dict = {
+  zh: {
+    brand: "OBM",
+    title: "組織行為與管理",
+    subtitle: "由外而內的組織分析鏈",
+    nav_modules: "單元目錄", nav_prev: "上一單元", nav_next: "下一單元",
+    nav_home: "首頁",
+    key_terms: "關鍵專有名詞", flip_prompt: "點擊翻轉",
+    flip_status: "已讀 {read} / 已顯示 {shown} / 總計 {total}",
+    flip_next: "下一組", flip_retry: "重新開始",
+    audio_read: "語音導覽",
+    quiz_title: "模組知識檢定",
+    quiz_status: "答對 {correct} / 已答 {answered} / 總計 {total}",
+    quiz_next: "下一組", quiz_retry: "重新測驗",
+    submit: "提交答案",
+    score: "得分", correct: "正確", incorrect: "錯誤", explanation: "解析",
+    overview_label: "Overview 概述",
+    highlights_label: "Highlights 重點",
+    deep_dive_label: "Deep Dive 深入解析",
+    wrapup_label: "Wrap-up 總結",
+
+    // Analytics
+    analytics_title: "學習歷程分析",
+    analytics_desc: "本模組記錄您在每個單元的學習時間、互動點擊、測驗成績與翻轉卡使用情況,所有資料儲存於本機瀏覽器,可匯出 CSV 留存。",
+    analytics_form_title: "學員基本資料",
+    analytics_group: "組別", analytics_group_select: "請選擇", analytics_dept: "系級",
+    analytics_dept_ph: "例:IBS3",
+    analytics_id: "學號", analytics_id_ph: "例:113212599",
+    analytics_name_en: "英文姓名", analytics_name_en_ph: "例:Shihmin Lo",
+    analytics_name_zh: "中文姓名", analytics_name_zh_ph: "例:王阿吉",
+    analytics_export_csv: "匯出 CSV 歷程記錄",
+    analytics_fill_required: "請填寫完整資訊以解鎖匯出",
+    analytics_refresh_prompt: "是否刷新紀錄儲存?",
+    group_options: ["G1","G2","G3","G4","G5","G6","G7","G8","G9","G10","G11","G12","Others"],
+    analytics_total_time: "總學習時間", analytics_total_clicks: "總互動點擊",
+    analytics_overall_acc: "總體測驗答對率",
+    analytics_card_usage: "學習卡使用率",
+    analytics_module: "模組", analytics_time: "停留時間",
+    analytics_clicks: "點擊次數", analytics_acc: "答對率",
+    analytics_correct_ans_total: "答對 / 已填答 / 總題數",
+    analytics_cards_read_total: "已讀 / 總卡數",
+    analytics_no_data: "尚未測驗", analytics_sec: "秒", analytics_times: "次",
+    analytics_progress_title: "整體學習進度",
+    analytics_progress_visited: "已瀏覽", analytics_progress_not_visited: "未瀏覽",
+    analytics_progress_quiz_done: "已測驗",
+    analytics_wp_title: "弱點分析與複習建議",
+    analytics_wp_incorrect: "答錯題目:",
+    analytics_wp_goto: "→ 前往複習此模組",
+    analytics_wp_allpass: "所有已測驗模組答對率均達 75% 以上,表現優異!",
+    analytics_wp_saved: "💾 學習歷程已自動儲存於本機瀏覽器",
+    analytics_wp_clear: "🗑 清除歷程",
+    analytics_wp_clear_confirm: "確定要清除所有學習歷程資料嗎?此操作無法復原。",
+    analytics_wp_tts_intro: "以下是您的弱點分析。",
+    analytics_wp_tts_module: "模組:{name},答對率 {acc}%,建議複習。",
+    analytics_wp_tts_allpass: "恭喜!所有已測驗模組答對率均達 75% 以上。",
+
+    // M0 執行概要
+    m0_nav: "0. 執行概要",
+    m0_title: "組織行為與管理:由外而內的完整分析鏈",
+    m0_intro: "本課程從總體環境(PESTEL)出發,逐層深入產業與市場、組織結構、團隊互動,直到個人職務與職能,建立一條完整的「由外而內」分析鏈。組織行為與管理研究的核心,是同樣的策略為何在不同組織會有不同結果。答案藏在三個層級:整體文化、群體派系、個人態度。本網頁將透過六個學習模組,帶您理解 PESTEL 總體環境、產業/市場分析、組織三大議題、用戶分類(機構 vs 企業)、HRM 流程(Job/Position/Title 三角與職能 K-S-A)、組織績效與價值創造(JTBD 與 WTP)。每個模組均含深度解析、互動翻轉卡、知識檢定與學習歷程追蹤。",
+    m0_why: "為什麼學組織行為與管理?",
+    m0_why_desc: "因為策略不會自己執行,執行靠人;人不在真空裡工作,他們在組織裡。理解組織,等於理解策略落地的最後一哩。",
+    m0_modules: [
+      { num: "01", title: "PESTEL 總體環境", desc: "外部六大要素,組織的大氣層" },
+      { num: "02", title: "產業與市場", desc: "供給端 vs 需求端的對話" },
+      { num: "03", title: "組織三大議題", desc: "文化、派系、世代留才" },
+      { num: "04", title: "用戶分類與 TA", desc: "機構/企業/個人的並列邏輯" },
+      { num: "05", title: "HRM 流程", desc: "Job-Position-Title 三角與 3H 人才" },
+      { num: "06", title: "績效與價值", desc: "從組織績效到 WTP" }
+    ],
+    m0_stats: [
+      { val: "6", label: "學習模組" },
+      { val: "3", label: "分析層級" },
+      { val: "9", label: "核心架構" },
+      { val: "30+", label: "關鍵概念" }
+    ],
+    m0_start: "開始學習 →",
+
+    // M1 PESTEL
+    m1_nav: "1. PESTEL 總體環境",
+    m1_title: "PESTEL:組織的外部大氣層",
+    m1_overview: "PESTEL 是分析總體環境的經典架構,涵蓋 Political、Economic、Social、Technological、Environmental、Legal 六大面向。它影響的不是單一公司,而是整個產業。",
+    m1_highlights: ["Macro 總體", "六大要素", "無法控制", "影響整個產業", "外部分析的起點"],
+    m1_p1: "PESTEL 是策略管理的第一道分析工具。它要回答的不是「我的公司會怎樣」,而是「我所處的環境正在發生什麼」。六個字母代表六個面向:政治(Political)指政府政策、貿易協定、地緣政治;經濟(Economic)涵蓋利率、匯率、通膨、景氣循環;社會(Social)看人口結構、生活型態、價值觀變遷;科技(Technological)包含新興技術、自動化、AI 衝擊;環境(Environmental)涉及氣候變遷、永續、ESG;法律(Legal)則含勞動法、智財權、反壟斷規範。",
+    m1_p2: "PESTEL 的關鍵特性在於「不可控」。一家公司無法改變央行利率,也無法逆轉人口老化趨勢,但必須因應。因此 PESTEL 分析的產出,通常是一份「機會清單」與「威脅清單」,作為後續產業分析(如 Porter 五力)與內部策略制定的輸入。",
+    m1_p3: "在實務上,PESTEL 分析要避免兩個陷阱:第一,把所有趨勢都列出來,變成資料堆;第二,只看單一面向而忽略交互作用。例如「ESG 法規(Legal)」往往同時推動「綠色科技(Technological)」與「永續消費(Social)」,三者交織才能看清真實的策略含義。優秀的 PESTEL 分析,會用 2-3 句話總結每個面向對「你所在產業」的具體影響,不是抄百科。",
+    m1_wrapup: "PESTEL 是組織分析鏈的最外圈。它告訴我們:組織不在真空裡運作,而是在一個由六大力量推擠的環境中航行。掌握 PESTEL,等於拿到航海圖的第一張。",
+    m1_terms: [
+      { front: "PESTEL", back: "總體環境分析架構,涵蓋政治、經濟、社會、科技、環境、法律六大面向" },
+      { front: "Macro Environment", back: "總體環境 — 影響整個產業而非單一公司的外部力量" },
+      { front: "Opportunity vs Threat", back: "PESTEL 分析的兩種輸出 — 有利 → 機會;有害 → 威脅" },
+      { front: "Political", back: "政治面向 — 政府政策、貿易協定、地緣政治風險" },
+      { front: "Technological", back: "科技面向 — 新興技術、自動化、AI 對產業的衝擊" },
+      { front: "ESG", back: "Environmental, Social, Governance — PESTEL 中跨面向的當代議題" }
+    ],
+    m1_q: [
+      { q: "PESTEL 中的 'L' 代表什麼?", opts: ["Logistic 物流", "Legal 法律", "Labor 勞動", "Leadership 領導"], ans: _A1, exp: "L = Legal,指法律與規範面,如勞動法、智財權、反壟斷規範。" },
+      { q: "PESTEL 分析的最大特性是什麼?", opts: ["可由公司主動控制", "只影響單一企業", "屬於不可控的外部因素", "僅適用於製造業"], ans: _A2, exp: "PESTEL 屬於組織無法控制的外部環境,但必須因應。" },
+      { q: "下列何者最能說明 PESTEL 分析的產出?", opts: ["公司財報", "機會與威脅清單", "員工 KPI", "產品規格書"], ans: _A1, exp: "PESTEL 的典型產出是「機會清單」與「威脅清單」,作為後續策略制定的輸入。" },
+      { q: "「氣候變遷推動綠色科技與永續消費」 — 這展現 PESTEL 的什麼特性?", opts: ["單一面向獨立運作", "各面向交互作用", "僅 Environmental 重要", "可量化為單一指標"], ans: _A1, exp: "PESTEL 各面向常彼此交織,Environmental 法規會同時牽動 Technological 與 Social 趨勢。" }
+    ],
+
+    // M2 產業與市場
+    m2_nav: "2. 產業與市場",
+    m2_title: "Industry vs Market:供給端與需求端的對話",
+    m2_overview: "產業(Industry)= ∑ Firms(所有供給端公司的總和);市場(Market)= ∑ Users(所有需求端用戶的總和)。兩端之間,還有競爭者與互補者共同定義你的價值。",
+    m2_highlights: ["供給 vs 需求", "競爭者 & 互補者", "你的價值定位", "Porter 五力的前提", "產業 ≠ 市場"],
+    m2_p1: "許多人把「產業」與「市場」當同義詞,這是策略分析最常見的混淆。產業看的是供給端 — 所有提供類似產品或服務的公司加總,例如「咖啡產業」包含星巴克、路易莎、85 度 C、便利商店咖啡、精品獨立咖啡店等所有供給者。市場看的是需求端 — 所有有咖啡需求的人加總,他們可能是上班族、學生、銀髮族,各自有不同的偏好、預算與飲用情境。",
+    m2_p2: "在產業與市場之間,還有兩個關鍵角色:競爭者(Competitors)與互補者(Complementors)。競爭者瓜分你的價值 — 同樣賣咖啡的另一家店;互補者放大你的價值 — 提供咖啡杯、烘豆機、外送平台、社群媒體話題的夥伴。你的「價值定位」就是在這個四方拉鋸中找出自己的位置:不只比競爭者強,還要比競爭者「更會借力於互補者」。",
+    m2_p3: "這個架構是 Porter 五力分析的前提,也是任何商業模式設計的起點。當你說「我要進入電動車市場」,真正要問的是:在電動車這個產業裡,有哪些供給者?在電動車的潛在需求面,有哪些用戶分層?競爭者怎麼定義?互補者(充電站、保險、二手回收)如何整合?把這四個問題答清楚,商業模式就有了骨架。",
+    m2_wrapup: "產業看供給,市場看需求。優秀的策略思維,永遠同時持兩支望遠鏡 — 一支看自己旁邊的對手,一支看遠方真正的用戶。",
+    m2_terms: [
+      { front: "Industry 產業", back: "∑ Firms — 所有供給端公司的總和,從供給角度定義的市場邊界" },
+      { front: "Market 市場", back: "∑ Users — 所有需求端用戶的總和,從需求角度定義的市場邊界" },
+      { front: "Competitors", back: "競爭者 — 瓜分你的價值,提供類似替代品的對手" },
+      { front: "Complementors", back: "互補者 — 放大你的價值,讓你的產品更有用的夥伴" },
+      { front: "Your Value", back: "你的價值定位 — 在競爭者與互補者之間找到的獨特位置" },
+      { front: "Supply-side vs Demand-side", back: "供給端看產業結構與生產能力;需求端看用戶偏好與支付能力" }
+    ],
+    m2_q: [
+      { q: "下列關於產業與市場的描述,何者正確?", opts: ["兩者完全相同", "產業看需求,市場看供給", "產業看供給,市場看需求", "兩者都僅看供給"], ans: _A2, exp: "產業是供給端的加總(∑ Firms),市場是需求端的加總(∑ Users)。" },
+      { q: "「外送平台幫助餐廳觸及更多顧客」 — 平台對餐廳是什麼角色?", opts: ["競爭者", "互補者", "替代品", "供應商"], ans: _A1, exp: "互補者放大你的價值。外送平台讓餐廳的服務變得更有用、可觸及更廣。" },
+      { q: "「你的價值」在策略中是如何被定義?", opts: ["由公司單方面決定", "在競爭者與互補者之間定位", "由政府規定", "等同於成本"], ans: _A1, exp: "你的價值定位是在競爭者(瓜分價值)與互補者(放大價值)的四方拉鋸中決定。" },
+      { q: "下列何者不屬於需求端(Demand-side)分析?", opts: ["用戶偏好調查", "目標客群分層", "生產線產能配置", "支付能力評估"], ans: _A2, exp: "生產線產能屬於供給端的內部能力評估,不是需求端分析。" }
+    ],
+
+    // M3 組織三大議題
+    m3_nav: "3. 組織三大議題",
+    m3_title: "三層三題:文化、派系、世代留才",
+    m3_overview: "組織內部有三個層級(整體/群體/個體),對應三個必須解決的軸轉性議題:軸轉文化、化解派系、跨世代求/留才。對應到身體隱喻:腦、手腳、心。",
+    m3_highlights: ["整體 → 文化", "群體 → 派系", "個體 → 留才", "腦/手腳/心", "三層管理邏輯"],
+    m3_p1: "組織行為與管理在三個層級上同時運作,每個層級有自己的核心議題。在整體層級(Organization-level),最棘手的是文化軸轉。當公司從新創進入規模化、從本土走向跨國、從製造轉型服務,既有文化往往跟不上,需要刻意的「軸轉(Pivot)」。文化是組織的「腦」 — 集體的思考方式,改造起來最慢、最深、影響最廣。",
+    m3_p2: "在群體層級(Group/Team-level),最常見的痛點是派系鬥爭。不同部門、不同世代、不同背景的小團體會自然形成,彼此爭資源、爭話語權、爭老闆注意力。化解派系不能靠口號,要靠機制 — 共同 KPI、跨部門專案、輪調制度。團隊是組織的「手腳」 — 真正執行的力量,協作失靈,策略就空轉。",
+    m3_p3: "在個體層級(Individual-level),當前最關鍵的議題是跨世代求/留才。老員工有經驗但易僵化,新世代有活力但忠誠度低。如何同時讓兩代人都願意留下、貢獻、成長?這是組織的「心」 — 個人意願與態度的問題。沒有人願意留下的組織,再好的策略也無法執行。",
+    m3_wrapup: "文化是腦、團隊是手腳、人才是心。三者缺一不可,卻常常被視為各自獨立的 HR 議題。優秀的管理者把這三件事看成一個整體 — 因為他們都指向同一個問題:這個組織,還能不能持續運作?",
+    m3_terms: [
+      { front: "Pivot 軸轉", back: "刻意改變組織根本方向或文化,通常因應規模化、轉型或市場變化" },
+      { front: "派系鬥爭", back: "組織內部小團體爭奪資源、權力、注意力的政治行為,常見於跨部門" },
+      { front: "跨世代留才", back: "同時讓資深員工與新世代員工願意留下、貢獻、成長的挑戰" },
+      { front: "三層分析", back: "Organization / Team / Individual — 組織行為的三個層級" },
+      { front: "腦/手腳/心", back: "三層議題的身體隱喻 — 文化是腦、團隊是手腳、人才是心" },
+      { front: "Perceived 認知", back: "同一個組織,不同層級看到的樣貌不同,這是文化問題的根源" }
+    ],
+    m3_q: [
+      { q: "「軸轉文化」最適合對應到哪個層級?", opts: ["個體", "群體", "整體", "外部環境"], ans: _A2, exp: "文化是整體性、長期性的議題,對應 Organization-level。" },
+      { q: "在「腦/手腳/心」的隱喻中,「心」對應到哪個議題?", opts: ["軸轉文化", "化解派系", "跨世代留才", "PESTEL 分析"], ans: _A2, exp: "心代表個人意願與態度,對應 Individual-level 的留才議題。" },
+      { q: "「化解派系鬥爭」最有效的方式是?", opts: ["公開譴責", "依賴口號", "建立共同 KPI 與跨部門機制", "完全忽略"], ans: _A2, exp: "派系問題要靠機制(共同 KPI、跨部門專案、輪調)解決,不是口號。" },
+      { q: "下列何者最能說明「Perceived」在組織中的意義?", opts: ["客觀的組織圖", "不同層級對組織的認知不同", "公司股價", "員工人數"], ans: _A1, exp: "Perceived 指認知 — 同一個組織,整體/群體/個體看到的樣貌不同,這是文化議題的根源。" }
+    ],
+
+    // M4 用戶分類
+    m4_nav: "4. 用戶分類與 TA",
+    m4_title: "TA 完整分類:機構 vs 企業 vs 個人",
+    m4_overview: "目標客群(TA)分三層:第一層是個人(2C)vs 組織型(2B);組織型內部再並列切分為機構用戶(非營利)與企業用戶(營利);企業用戶再依規模分大、中小、微三層。",
+    m4_highlights: ["機構 ≠ 企業", "並列非包含", "規模三層", "2B vs 2C", "Customer ≠ Consumer"],
+    m4_p1: "目標客群(Target Audience, TA)的完整分類有三層。第一層把所有用戶分為個人用戶(Individual Users,對應 2C)與組織型用戶(Organizational Users,對應 2B)。個人決策快、感性成分高;組織決策鏈長、講求合規與 ROI。但「組織型用戶」內部還要再切。",
+    m4_p2: "第二層是這次課程的關鍵修正:機構用戶(Institutional Users)與企業用戶(Corporate Users)是並列關係,不是包含關係。機構用戶專指非營利性質的組織 — 政府機關、公立學校、NGO、醫院、公協會。它們講求公共價值、合規、預算審計,採購週期長、決策層級多。企業用戶則是營利性質的組織,講求 ROI、效率、競爭優勢。同一個產品,賣給機構 vs 賣給企業,需要兩套銷售策略、定價邏輯、合約形式。",
+    m4_p3: "第三層只發生在企業用戶內部,依規模分為三類:大型企業(Large Corporate,上市櫃公司、跨國集團)、中小企業(MSE, Medium & Small Enterprise)、微型/SOHO(Micro / SOHO,1-5 人團隊)。三類的採購邏輯、預算規模、決策速度差異極大。同時,在所有層級都要區分客戶(Customer,付錢的人)與消費者(Consumer,實際使用的人) — 兩者不一定相同,例如家長買玩具給小孩,B2B 企業採購一台機器給作業員使用。",
+    m4_wrapup: "TA 不是一群人,而是一組分層的用戶。機構與企業並列、個人與組織分流、客戶與消費者分軌 — 把這三條軸看清楚,才能設計真正打中要害的價值主張。",
+    m4_terms: [
+      { front: "TA (Target Audience)", back: "目標客群 — 產品與服務共同觸及的對象總稱" },
+      { front: "Institutional Users", back: "機構用戶 — 非營利組織(政府、學校、NGO、醫院、公協會)" },
+      { front: "Corporate Users", back: "企業用戶 — 營利組織,再依規模分大/中小/微" },
+      { front: "MSE", back: "Medium & Small Enterprise 中小企業 — 企業用戶的中間規模層" },
+      { front: "Customer vs Consumer", back: "客戶(付錢的人)≠ 消費者(實際使用的人),兩者可能不同" },
+      { front: "2B vs 2C", back: "2B = to Business(對組織);2C = to Consumer(對個人)" }
+    ],
+    m4_q: [
+      { q: "下列關於機構用戶與企業用戶,何者正確?", opts: ["機構用戶包含企業用戶", "兩者是並列關係,不是包含", "企業用戶包含機構用戶", "兩者完全相同"], ans: _A1, exp: "機構用戶(非營利)與企業用戶(營利)是並列關係,並不互相包含。" },
+      { q: "下列何者屬於「機構用戶」?", opts: ["上市櫃公司", "縣市政府", "微型工作室", "中小企業"], ans: _A1, exp: "機構用戶指非營利組織,縣市政府是典型範例。其他三者都屬於企業用戶。" },
+      { q: "MSE 在企業用戶分類中代表什麼?", opts: ["大型企業", "微型企業", "中小企業", "跨國集團"], ans: _A2, exp: "MSE = Medium & Small Enterprise,中小企業,是企業用戶的中間規模層。" },
+      { q: "家長買玩具給小孩,在 Customer 與 Consumer 的區別中,小孩是?", opts: ["Customer", "Consumer", "兩者都是", "兩者都不是"], ans: _A1, exp: "Customer 是付錢的人(家長),Consumer 是實際使用的人(小孩)。" }
+    ],
+
+    // M5 HRM
+    m5_nav: "5. HRM 流程",
+    m5_title: "Job-Position-Title 三角 + 3H 人才公式",
+    m5_overview: "HRM 流程從 Job(做什麼)、Position(在哪)、Title(叫什麼)三角開始,接到 Competency K-S-A(可用 3H:腦袋、手腳、心),最後到薪酬與績效。",
+    m5_highlights: ["Job ↔ Position ↔ Title", "K-S-A = 3H", "腦袋/手腳/心", "Title Inflation", "JD 開缺"],
+    m5_p1: "HRM 進入「人」之前,有三個制度概念必須釐清:職務(Job)、職位(Position)、職稱(Title)。Job 是工作內容的描述,寫在 JD(Job Description)裡 — 例如「負責東南亞市場開發」。Position 是組織圖上的坑位 — 業務部第 3 個業務代表的位子,可能與另外四個 Position 共享同一份 JD。Title 是對外呈現的名片頭銜 — 「資深業務經理」、「Senior Sales Manager」。三者必須相呼應,但實務上經常脫鉤。",
+    m5_p2: "最常見的脫鉤是 Title 通膨(Title Inflation):給名片不給實權。「資深 XX 總監」的 Title 配上一個負責單條產品線的 Job 與一個基層 Position,影響的不只是薪酬合理性,還破壞團隊信任、扭曲外部市場辨識。Job/Position/Title 是否一致,是診斷組織清晰度最快的指標 — 比看財報更快。",
+    m5_p3: "進入「人」的層次,職能(Competency)由三個元素組成:K = Knowledge(知識,你知道什麼)、S = Skill(技能,你做得到什麼)、A = Attitude(態度,你願意做什麼)。在 EMI 課堂可直接英譯為 3H 模型:Head(腦袋)、Hands(手腳)、Heart(心)。這個身體隱喻比 K-S-A 三個字母更直覺、更可教學。三者缺一不可:只有腦袋沒心是才華浪費;只有心沒手腳是空有熱情;只有手腳沒腦袋是熟練的執行機器。完整的人才,是 f(腦袋, 手腳, 心)三變數的函數。",
+    m5_wrapup: "Job 是做什麼、Position 是在哪、Title 是叫什麼。三者相呼應、加上 K-S-A(腦/手/心)的職能,才是完整的 HRM 起點。沒有這個基礎,薪酬與績效都建在沙上。",
+    m5_terms: [
+      { front: "Job 職務", back: "工作內容的描述(做什麼),寫在 JD 中" },
+      { front: "Position 職位", back: "組織圖上的坑位(在哪),由組織圖定義" },
+      { front: "Title 職稱", back: "對外呈現的名片頭銜(叫什麼),由人資與市場慣例決定" },
+      { front: "Title Inflation", back: "職稱通膨 — 給名片不給實權,常見組織病" },
+      { front: "Competency = K+S+A", back: "勝任職能 = Knowledge + Skill + Attitude" },
+      { front: "3H Model", back: "Head(腦袋/知識)+ Hands(手腳/技能)+ Heart(心/態度)" },
+      { front: "JD (Job Description)", back: "工作說明書 — 對外公開的開缺訊息(如 104)" },
+      { front: "Talent = f(Head, Hands, Heart)", back: "人才是三變數函數,缺一不可" }
+    ],
+    m5_q: [
+      { q: "Job、Position、Title 三者的差別是什麼?", opts: ["完全相同的三個詞", "做什麼 / 在哪 / 叫什麼", "都指薪資", "都指年資"], ans: _A1, exp: "Job 是做什麼(內容)、Position 是在哪(組織圖位置)、Title 是叫什麼(名片頭銜)。" },
+      { q: "「資深 XX 總監」的 Title 配上基層 Position 與單一產品線 Job,這稱為?", opts: ["Job Rotation", "Title Inflation", "Position Sharing", "Skill Gap"], ans: _A1, exp: "Title Inflation 職稱通膨 — 給名片不給實權,影響薪酬合理性與團隊信任。" },
+      { q: "3H 模型中,「Heart」對應 K-S-A 的哪個?", opts: ["Knowledge", "Skill", "Attitude", "Experience"], ans: _A2, exp: "Heart(心)對應 Attitude(態度),代表個人意願與心態。" },
+      { q: "「只有腦袋沒心」是指哪種人才類型?", opts: ["熟練的執行機器", "才華浪費", "空有熱情", "完美人才"], ans: _A1, exp: "有 Knowledge 但缺乏 Attitude — 知道但不願意做,是才華浪費。" }
+    ],
+
+    // M6 績效與價值
+    m6_nav: "6. 績效與價值",
+    m6_title: "Performance = f(資源, 能力, 文化)→ WTP",
+    m6_overview: "組織績效 = f(Resources, Capability, Culture)。對外要在 Outside-in(適應)與 Inside-out(創造)之間切換,並透過 JTBD 的 Pains/Gains 設計 Pain Reliever 與 Gain Creator,拉高顧客的 WTP。",
+    m6_highlights: ["Resources + Capability + Culture", "Outside-in vs Inside-out", "JTBD", "Pains & Gains", "WTP"],
+    m6_p1: "組織績效的公式是 f(資源, 能力, 文化)。資源(Resources)是你有什麼 — 資金、人才、設備、品牌、智財;能力(Capability)是你能做什麼 — 從研發、生產、行銷到組織學習;文化(Culture)是你怎麼做 — 集體的價值觀與行為慣性。三者缺一不可:有資源沒能力是空有資產、有能力沒文化是執行不持久、有文化沒資源是巧婦難為無米之炊。",
+    m6_p2: "面對外部環境,組織有兩種策略思維方向。Outside-in(外部到內部)從市場趨勢倒推內部能力配置,核心是「適應」 — 看到 EV 趨勢就配置電池研發;看到 AI 興起就建立 LLM 團隊。Inside-out(內部到外部)從既有資源能力主動創造市場,核心是「創造」 — 蘋果用設計能力定義智慧手機;特斯拉用電池與軟體整合定義電動車。優秀組織能在兩者間動態切換,既不被環境牽著走,也不閉門造車。",
+    m6_p3: "在微觀層級,價值由顧客的 JTBD(Jobs To Be Done)定義。顧客「雇用」產品/服務,是為了完成某個任務,這個任務有兩面:Pains(痛點)需要被解除、Gains(獲益)需要被創造。對應的設計是 Pain Reliever(痛點解除器)與 Gain Creator(獲益創造器)。兩者加起來,決定了顧客的 WTP(Willingness-To-Pay,願付價格)。WTP 不是成本加成,而是價值感知的反映 — 同一杯咖啡,在便利商店 WTP 35 元,在精品咖啡店 WTP 150 元,差別不在原料,在你解除了哪些痛點、創造了哪些獲益。",
+    m6_wrapup: "績效靠資源、能力、文化的整合;策略在 Outside-in 與 Inside-out 之間切換;價值由 Pains/Gains 設計、由 WTP 驗證。這條鏈走完,組織行為與管理的分析就完整了。",
+    m6_terms: [
+      { front: "Performance Function", back: "組織績效 = f(Resources, Capability, Culture)" },
+      { front: "Outside-in", back: "外部到內部 — 從市場趨勢倒推內部能力配置,核心是適應" },
+      { front: "Inside-out", back: "內部到外部 — 從既有資源能力主動創造市場,核心是創造" },
+      { front: "JTBD (Jobs To Be Done)", back: "待完成任務 — 顧客雇用產品是為了完成某個任務" },
+      { front: "Pain Reliever", back: "痛點解除器 — 設計來解決顧客 Pains 的功能或服務" },
+      { front: "Gain Creator", back: "獲益創造器 — 設計來放大顧客 Gains 的功能或服務" },
+      { front: "WTP", back: "Willingness-To-Pay 願付價格 — 顧客對價值感知的反映" },
+      { front: "Potential Customer", back: "潛在客戶 — 尚未轉換的目標客群,仍是 TA 的一部分" }
+    ],
+    m6_q: [
+      { q: "組織績效的三個變數是?", opts: ["收入、成本、利潤", "資源、能力、文化", "員工、產品、客戶", "策略、執行、評估"], ans: _A1, exp: "Performance = f(Resources, Capability, Culture)。" },
+      { q: "「特斯拉用電池與軟體能力定義電動車市場」展現了什麼策略思維?", opts: ["Outside-in 適應", "Inside-out 創造", "PESTEL 分析", "Porter 五力"], ans: _A1, exp: "Inside-out 從內部能力出發創造市場,特斯拉是典型案例。" },
+      { q: "顧客為何願意對精品咖啡支付 150 元而非 35 元?", opts: ["原料成本高很多", "解除了痛點並創造了獲益", "市場壟斷", "政府補貼"], ans: _A1, exp: "WTP 反映的是價值感知 — 痛點解除與獲益創造的總和,不是成本加成。" },
+      { q: "JTBD 架構中,兩種價值類別是?", opts: ["收入與成本", "Pains 與 Gains", "客戶與消費者", "資源與能力"], ans: _A1, exp: "JTBD 把顧客需求分為痛點(Pains)需被解除、獲益(Gains)需被創造。" }
+    ],
+
+    // M{N+1} Lab
+    mlab_nav: "7. 互動實驗室",
+    mlab_title: "互動實驗室 Interactive Lab",
+    mlab_desc: "透過四個互動工具,把抽象的理論落地為可操作的分析。從 PESTEL 雷達、用戶分類器、3H 人才評估,到 WTP 模擬器,逐步把六個模組的概念變成你能用的工具。",
+    mlab_labs: [
+      { title: "🌐 PESTEL 影響力雷達", desc: "對六大面向打分,即時生成你所在產業的總體環境圖譜" },
+      { title: "🎯 用戶分類器", desc: "輸入你的目標對象,系統判斷屬於機構/企業(大/中小/微)/個人哪一類" },
+      { title: "🧠 3H 人才自評", desc: "對腦袋、手腳、心三個面向自評,看出你的人才結構平衡度" },
+      { title: "💰 WTP 價值試算", desc: "輸入 Pains 與 Gains,模擬不同設計組合對顧客 WTP 的影響" }
+    ],
+
+    // M{N+2} Resources
+    mres_nav: "8. 外部學習資源",
+    mres_title: "外部學習資源 Learning Resources",
+    mres_desc: "本模組整理組織行為與管理領域的精選資源,涵蓋經典理論、實務工具、學術期刊與台灣本土案例。建議按順序漸進學習,並結合本網頁的模組內容相互印證。",
+
+    // Footer
+    date: "Version 2026.05.16",
+    copyright: "For Educational Use Only",
+    architect_label: "Architect:",
+    architect_name: "Prof. Shihmin Lo",
+    architect_url: "https://www.ibs.ncnu.edu.tw/index.php/faculty/tenured-professor/299-smlo"
+  },
+  en: {
+    brand: "OBM",
+    title: "Organizational Behavior & Management",
+    subtitle: "An Outside-in Analytical Chain",
+    nav_modules: "Module Index", nav_prev: "Previous", nav_next: "Next",
+    nav_home: "Home",
+    key_terms: "Key Terms", flip_prompt: "Click to flip",
+    flip_status: "Read {read} / Shown {shown} / Total {total}",
+    flip_next: "Next", flip_retry: "Restart",
+    audio_read: "Audio Guide",
+    quiz_title: "Module Knowledge Check",
+    quiz_status: "Correct {correct} / Answered {answered} / Total {total}",
+    quiz_next: "Next", quiz_retry: "Retry",
+    submit: "Submit",
+    score: "Score", correct: "Correct", incorrect: "Incorrect", explanation: "Explanation",
+    overview_label: "Overview",
+    highlights_label: "Highlights",
+    deep_dive_label: "Deep Dive",
+    wrapup_label: "Wrap-up",
+
+    // Analytics
+    analytics_title: "Learning Analytics",
+    analytics_desc: "This module records your time, clicks, quiz scores, and flashcard usage for every unit. All data is stored locally in your browser and can be exported as CSV.",
+    analytics_form_title: "Student Information",
+    analytics_group: "Group", analytics_group_select: "Select", analytics_dept: "Dept/Year",
+    analytics_dept_ph: "e.g. IBS3",
+    analytics_id: "Student ID", analytics_id_ph: "e.g. 113212599",
+    analytics_name_en: "Name (EN)", analytics_name_en_ph: "e.g. Shihmin Lo",
+    analytics_name_zh: "Name (ZH)", analytics_name_zh_ph: "e.g. 王阿吉",
+    analytics_export_csv: "Export CSV Log",
+    analytics_fill_required: "Fill in all fields to unlock export",
+    analytics_refresh_prompt: "Refresh saved records?",
+    group_options: ["G1","G2","G3","G4","G5","G6","G7","G8","G9","G10","G11","G12","Others"],
+    analytics_total_time: "Total Time", analytics_total_clicks: "Total Clicks",
+    analytics_overall_acc: "Overall Quiz Accuracy",
+    analytics_card_usage: "Flashcard Usage",
+    analytics_module: "Module", analytics_time: "Time",
+    analytics_clicks: "Clicks", analytics_acc: "Accuracy",
+    analytics_correct_ans_total: "Correct / Answered / Total",
+    analytics_cards_read_total: "Read / Total",
+    analytics_no_data: "Not yet", analytics_sec: "s", analytics_times: "x",
+    analytics_progress_title: "Overall Progress",
+    analytics_progress_visited: "Visited",
+    analytics_progress_not_visited: "Not visited",
+    analytics_progress_quiz_done: "Quiz done",
+    analytics_wp_title: "Weakness Analysis & Review",
+    analytics_wp_incorrect: "Wrong items:",
+    analytics_wp_goto: "→ Review this module",
+    analytics_wp_allpass: "All quizzed modules above 75% accuracy. Well done!",
+    analytics_wp_saved: "💾 Records saved automatically in your browser",
+    analytics_wp_clear: "🗑 Clear Records",
+    analytics_wp_clear_confirm: "Are you sure you want to clear all learning records? This cannot be undone.",
+    analytics_wp_tts_intro: "Here is your weakness analysis.",
+    analytics_wp_tts_module: "Module: {name}, accuracy {acc}%, please review.",
+    analytics_wp_tts_allpass: "Congratulations! All quizzed modules are above 75% accuracy.",
+
+    // M0
+    m0_nav: "0. Executive Summary",
+    m0_title: "OBM: A Complete Outside-in Analytical Chain",
+    m0_intro: "This course starts from the macro environment (PESTEL) and works inward layer by layer — through industry and market, organizational structure, team dynamics, all the way to individual jobs and competencies. The core question of Organizational Behavior & Management is: why does the same strategy produce different results in different organizations? The answer hides in three levels: organizational culture, group factions, and individual attitudes. This site walks you through six learning modules covering PESTEL macro environment, industry/market analysis, three core organizational challenges, user segmentation (institutional vs corporate), HRM pipeline (Job/Position/Title triangle + K-S-A competency), organizational performance and value creation (JTBD & WTP). Each module includes deep analysis, interactive flashcards, knowledge checks, and learning analytics.",
+    m0_why: "Why OBM matters?",
+    m0_why_desc: "Strategy does not execute itself. Execution depends on people, and people work inside organizations. Understanding organizations is the last mile of strategy.",
+    m0_modules: [
+      { num: "01", title: "PESTEL Macro Environment", desc: "The six external forces — the organization's atmosphere" },
+      { num: "02", title: "Industry & Market", desc: "A dialogue between supply-side and demand-side" },
+      { num: "03", title: "Three OB Challenges", desc: "Culture, factions, and generational retention" },
+      { num: "04", title: "User Segmentation & TA", desc: "Parallel logic of institutional, corporate, and individual" },
+      { num: "05", title: "HRM Pipeline", desc: "Job-Position-Title triangle + 3H talent" },
+      { num: "06", title: "Performance & Value", desc: "From organizational performance to WTP" }
+    ],
+    m0_stats: [
+      { val: "6", label: "Learning Modules" },
+      { val: "3", label: "Analytical Levels" },
+      { val: "9", label: "Core Frameworks" },
+      { val: "30+", label: "Key Concepts" }
+    ],
+    m0_start: "Start Learning →",
+
+    // M1 PESTEL
+    m1_nav: "1. PESTEL Macro",
+    m1_title: "PESTEL: The Organization's Atmosphere",
+    m1_overview: "PESTEL is the classic framework for macro analysis, covering Political, Economic, Social, Technological, Environmental, and Legal dimensions. It affects entire industries, not single firms.",
+    m1_highlights: ["Macro level", "Six dimensions", "Uncontrollable", "Industry-wide impact", "Starting point of external analysis"],
+    m1_p1: "PESTEL is the first analytical tool in strategic management. It does not ask 'what will happen to my company' but 'what is happening to my environment'. The six letters cover six dimensions: Political (government policy, trade agreements, geopolitics), Economic (interest rates, exchange rates, inflation, business cycles), Social (demographics, lifestyles, value shifts), Technological (emerging tech, automation, AI disruption), Environmental (climate change, sustainability, ESG), and Legal (labor law, IP, antitrust).",
+    m1_p2: "The defining feature of PESTEL is 'uncontrollability'. A company cannot change central bank rates or reverse aging trends, but it must respond. So a PESTEL analysis typically produces an 'opportunity list' and a 'threat list' as inputs for subsequent industry analysis (e.g. Porter's Five Forces) and internal strategy.",
+    m1_p3: "In practice, PESTEL analysis must avoid two traps: first, listing every trend until it becomes a data dump; second, looking at dimensions in isolation. For example, 'ESG regulation (Legal)' often drives 'green technology (Technological)' and 'sustainable consumption (Social)' simultaneously — only by reading the interactions do you see the real strategic implication. A good PESTEL summarizes each dimension's impact on your specific industry in 2-3 sentences, not encyclopedia copy.",
+    m1_wrapup: "PESTEL is the outermost ring of organizational analysis. It tells us: an organization does not operate in a vacuum but navigates an environment shaped by six pushing forces. Mastering PESTEL is the first page of your navigation chart.",
+    m1_terms: [
+      { front: "PESTEL", back: "Macro analysis framework covering Political, Economic, Social, Technological, Environmental, Legal" },
+      { front: "Macro Environment", back: "External forces that affect entire industries rather than single firms" },
+      { front: "Opportunity vs Threat", back: "Two PESTEL outputs — favorable → Opportunity; harmful → Threat" },
+      { front: "Political", back: "Government policy, trade agreements, and geopolitical risk" },
+      { front: "Technological", back: "Emerging tech, automation, AI disruption on industries" },
+      { front: "ESG", back: "Environmental, Social, Governance — a cross-dimensional contemporary issue in PESTEL" }
+    ],
+    m1_q: [
+      { q: "What does the 'L' in PESTEL stand for?", opts: ["Logistic", "Legal", "Labor", "Leadership"], ans: _A1, exp: "L = Legal, covering laws and regulations such as labor law, IP, and antitrust." },
+      { q: "What is the defining feature of PESTEL?", opts: ["Controllable by the company", "Affects only one firm", "Uncontrollable external factors", "Applies only to manufacturing"], ans: _A2, exp: "PESTEL covers external forces an organization cannot control but must respond to." },
+      { q: "Which best describes a PESTEL output?", opts: ["Financial statements", "Opportunity & Threat lists", "Employee KPIs", "Product specs"], ans: _A1, exp: "PESTEL typically produces opportunity and threat lists as inputs to strategy." },
+      { q: "'Climate change drives green tech and sustainable consumption' demonstrates which PESTEL feature?", opts: ["Each dimension works alone", "Dimensions interact", "Only Environmental matters", "Can be a single metric"], ans: _A1, exp: "PESTEL dimensions often interact — Environmental regulation drives Technological and Social trends together." }
+    ],
+
+    // M2 Industry & Market
+    m2_nav: "2. Industry & Market",
+    m2_title: "Industry vs Market: A Supply-Demand Dialogue",
+    m2_overview: "Industry = ∑ Firms (the sum of all supply-side firms); Market = ∑ Users (the sum of all demand-side users). Between them, competitors and complementors jointly define your value.",
+    m2_highlights: ["Supply vs Demand", "Competitors & Complementors", "Value positioning", "Premise of Porter's Five Forces", "Industry ≠ Market"],
+    m2_p1: "Many people use 'industry' and 'market' interchangeably — the most common confusion in strategic analysis. Industry looks at the supply side: the sum of all firms providing similar products or services. The 'coffee industry' includes Starbucks, Louisa, 85°C, convenience-store coffee, and specialty cafes. Market looks at the demand side: the sum of all people who need coffee, with different preferences, budgets, and consumption occasions.",
+    m2_p2: "Between industry and market sit two critical roles: competitors and complementors. Competitors split your value — other coffee shops. Complementors amplify it — cup suppliers, roasting equipment makers, delivery platforms, social media buzz. Your value position is where you stand inside this four-way tug-of-war: not just stronger than competitors, but better at leveraging complementors.",
+    m2_p3: "This framing is the premise of Porter's Five Forces and the starting point of any business model design. When you say 'I want to enter the EV market', the real questions are: which suppliers are in the EV industry? How is the EV demand layered? How are competitors defined? How do complementors (charging stations, insurance, second-hand recyclers) integrate? Answer these four and your business model has a skeleton.",
+    m2_wrapup: "Industry looks at supply, market looks at demand. Good strategic thinking always holds two telescopes — one on the rival next door, one on the user far away.",
+    m2_terms: [
+      { front: "Industry", back: "∑ Firms — the sum of all supply-side firms; market boundary defined by supply" },
+      { front: "Market", back: "∑ Users — the sum of all demand-side users; market boundary defined by demand" },
+      { front: "Competitors", back: "Rivals offering substitutes who split your value" },
+      { front: "Complementors", back: "Partners whose offerings amplify the value of your product" },
+      { front: "Your Value", back: "Your unique position between competitors and complementors" },
+      { front: "Supply-side vs Demand-side", back: "Supply-side: industry structure and capacity; Demand-side: user preference and willingness to pay" }
+    ],
+    m2_q: [
+      { q: "Which statement about industry and market is correct?", opts: ["They are identical", "Industry = demand, Market = supply", "Industry = supply, Market = demand", "Both look at supply only"], ans: _A2, exp: "Industry is the sum of supply-side firms; Market is the sum of demand-side users." },
+      { q: "'Delivery platforms help restaurants reach more diners.' What role does the platform play?", opts: ["Competitor", "Complementor", "Substitute", "Supplier"], ans: _A1, exp: "Complementors amplify your value. The platform makes the restaurant's service more useful and reachable." },
+      { q: "How is 'Your Value' defined in strategy?", opts: ["Set unilaterally by the firm", "Positioned between competitors and complementors", "Set by the government", "Equal to cost"], ans: _A1, exp: "Your value position is decided in the tug-of-war between competitors (who split value) and complementors (who amplify it)." },
+      { q: "Which does NOT belong to demand-side analysis?", opts: ["User preference survey", "Target audience segmentation", "Production line capacity", "Willingness to pay"], ans: _A2, exp: "Production capacity is supply-side internal capability, not demand-side analysis." }
+    ],
+
+    // M3 Three OB Challenges
+    m3_nav: "3. Three OB Challenges",
+    m3_title: "Three Levels, Three Challenges: Culture, Factions, Generations",
+    m3_overview: "OB operates on three levels (organization/group/individual), each with a pivot-level challenge: culture pivot, faction resolution, and cross-generational retention. The body metaphor: Head, Hands, Heart.",
+    m3_highlights: ["Org → Culture", "Group → Factions", "Individual → Retention", "Head / Hands / Heart", "Three managerial logics"],
+    m3_p1: "OB operates simultaneously on three levels, each with its own pivotal issue. At the organization level, the toughest issue is culture pivot. As a company shifts from startup to scale, domestic to multinational, manufacturing to service, the existing culture lags and needs deliberate pivoting. Culture is the organization's 'brain' — the collective way of thinking — and changing it is slow, deep, and far-reaching.",
+    m3_p2: "At the group/team level, the most common pain is factional conflict. Departments, generations, and backgrounds naturally form sub-tribes that compete for resources, voice, and attention. Resolving factions cannot rely on slogans — it needs mechanisms: shared KPIs, cross-functional projects, rotation programs. Teams are the organization's 'hands and feet' — if collaboration fails, strategy spins in place.",
+    m3_p3: "At the individual level, today's critical issue is cross-generational hiring and retention. Senior employees bring experience but can become rigid; new generations bring energy but lower loyalty. How do you make both stay, contribute, and grow? This is the organization's 'heart' — about will and attitude. No matter how good the strategy, an organization no one wants to stay in cannot execute.",
+    m3_wrapup: "Culture is the brain, teams are the hands and feet, talent is the heart. The three are inseparable, yet often treated as isolated HR issues. Great managers see them as one — because they all point to one question: can this organization keep running?",
+    m3_terms: [
+      { front: "Pivot", back: "Deliberately changing an organization's direction or culture, often in response to scale, transformation, or market shifts" },
+      { front: "Factional Conflict", back: "Internal sub-groups competing for resources, power, and attention — common across departments" },
+      { front: "Cross-generational Retention", back: "The challenge of keeping both senior and younger employees engaged, contributing, and growing" },
+      { front: "Three-level Analysis", back: "Organization / Team / Individual — the three levels of OB analysis" },
+      { front: "Head / Hands / Heart", back: "Body metaphor for the three challenges — Culture / Teamwork / Talent" },
+      { front: "Perceived", back: "Different levels see the same organization differently — the root of culture issues" }
+    ],
+    m3_q: [
+      { q: "'Culture pivot' best fits which level?", opts: ["Individual", "Group", "Organization", "External environment"], ans: _A2, exp: "Culture is an organization-level, long-term issue." },
+      { q: "In the Head/Hands/Heart metaphor, 'Heart' corresponds to which challenge?", opts: ["Culture pivot", "Faction resolution", "Cross-generational retention", "PESTEL analysis"], ans: _A2, exp: "Heart represents individual will and attitude — the retention challenge at the individual level." },
+      { q: "What is the most effective way to resolve factional conflict?", opts: ["Public condemnation", "Reliance on slogans", "Shared KPIs and cross-functional mechanisms", "Total neglect"], ans: _A2, exp: "Factions are resolved through mechanisms (shared KPIs, cross-functional projects, rotation), not slogans." },
+      { q: "Which best explains the meaning of 'Perceived' in organizations?", opts: ["The objective org chart", "Different levels perceive the organization differently", "Stock price", "Headcount"], ans: _A1, exp: "Perceived means perception — the same organization looks different from org/group/individual viewpoints, which is the root of culture issues." }
+    ],
+
+    // M4 User Segmentation
+    m4_nav: "4. User Segmentation",
+    m4_title: "Complete TA Taxonomy: Institutional vs Corporate vs Individual",
+    m4_overview: "Target Audience (TA) has three layers: first, Individual (2C) vs Organizational (2B); within Organizational, Institutional (non-profit) and Corporate (for-profit) run in parallel; Corporate then splits into Large, MSE, Micro/SOHO.",
+    m4_highlights: ["Institutional ≠ Corporate", "Parallel, not subset", "Three corporate tiers", "2B vs 2C", "Customer ≠ Consumer"],
+    m4_p1: "Target Audience (TA) has three layers. The first divides all users into Individual Users (2C) and Organizational Users (2B). Individuals decide fast and emotionally; organizations have long decision chains and demand compliance and ROI. But 'organizational users' must be split further.",
+    m4_p2: "The second layer is the key correction in this course: Institutional Users and Corporate Users are parallel, not in a subset relation. Institutional Users specifically refers to non-profit organizations — government agencies, public schools, NGOs, hospitals, professional associations. They emphasize public value, compliance, and budget audit; their procurement cycles are long, decision layers many. Corporate Users are for-profit organizations focused on ROI, efficiency, and competitive advantage. Selling the same product to an institution vs a corporation requires two different strategies, pricing logics, and contract forms.",
+    m4_p3: "The third layer only exists within Corporate Users, splitting by scale: Large Corporate (public, multinational), MSE (Medium & Small Enterprise), and Micro / SOHO (1-5 person teams). The three differ enormously in procurement logic, budget scale, and decision speed. Across all layers, you must also distinguish Customer (who pays) from Consumer (who actually uses) — they are not always the same: a parent buying toys for a child, or a B2B firm buying a machine for the operator.",
+    m4_wrapup: "TA is not a single crowd but a layered set of users. Institutional and corporate run parallel, individual and organizational split, customer and consumer diverge — see these three axes clearly, and you can design a value proposition that actually lands.",
+    m4_terms: [
+      { front: "TA (Target Audience)", back: "Target audience — the joint reach of your product and service" },
+      { front: "Institutional Users", back: "Non-profit organizations: government, schools, NGOs, hospitals, associations" },
+      { front: "Corporate Users", back: "For-profit organizations, segmented by scale: Large / MSE / Micro" },
+      { front: "MSE", back: "Medium & Small Enterprise — the middle tier of Corporate Users" },
+      { front: "Customer vs Consumer", back: "Customer (who pays) ≠ Consumer (who uses); they can be different people" },
+      { front: "2B vs 2C", back: "2B = to Business (organizational); 2C = to Consumer (individual)" }
+    ],
+    m4_q: [
+      { q: "Which is correct about Institutional and Corporate Users?", opts: ["Institutional contains Corporate", "They are parallel, not a subset relation", "Corporate contains Institutional", "They are identical"], ans: _A1, exp: "Institutional (non-profit) and Corporate (for-profit) are parallel categories — neither contains the other." },
+      { q: "Which is an Institutional User?", opts: ["A public company", "A county government", "A micro studio", "A small enterprise"], ans: _A1, exp: "Institutional users are non-profits. A county government is a classic example; the other three are corporate users." },
+      { q: "What does MSE stand for in corporate segmentation?", opts: ["Large enterprise", "Micro enterprise", "Medium & Small Enterprise", "Multinational"], ans: _A2, exp: "MSE = Medium & Small Enterprise, the middle tier of corporate users." },
+      { q: "A parent buys toys for a child. Who is the Consumer?", opts: ["Parent", "Child", "Both", "Neither"], ans: _A1, exp: "Customer (the parent) pays; Consumer (the child) uses." }
+    ],
+
+    // M5 HRM
+    m5_nav: "5. HRM Pipeline",
+    m5_title: "Job-Position-Title Triangle + 3H Talent Formula",
+    m5_overview: "The HRM pipeline starts with the Job-Position-Title triangle (what / where / how named), connects to Competency K-S-A (or 3H: Head/Hands/Heart), and ends with compensation and performance.",
+    m5_highlights: ["Job ↔ Position ↔ Title", "K-S-A = 3H", "Head / Hands / Heart", "Title Inflation", "JD recruitment"],
+    m5_p1: "Before HRM enters 'the person', three institutional concepts must be clarified: Job, Position, and Title. Job is the description of work content, written in a JD (Job Description) — e.g. 'develop the Southeast Asia market'. Position is the slot on the org chart — the third sales rep seat in the sales department, which may share the same JD with four others. Title is the externally presented business-card label — 'Senior Sales Manager'. The three should align, but in practice often drift apart.",
+    m5_p2: "The most common drift is Title Inflation: name without authority. A 'Senior XX Director' title attached to a job covering one product line and a junior position damages compensation logic, breaks team trust, and distorts external market signaling. Whether Job/Position/Title align is the fastest indicator of organizational clarity — faster than reading financials.",
+    m5_p3: "Moving into 'the person', Competency is composed of three elements: K = Knowledge (what you know), S = Skill (what you can do), A = Attitude (what you are willing to do). In an EMI classroom this maps directly to the 3H model: Head, Hands, Heart. The body metaphor is more intuitive and teachable than the K-S-A acronym. None of the three is dispensable: Knowledge without Heart is wasted talent; Heart without Hands is empty passion; Hands without Head is a trained execution machine. Complete talent is f(Head, Hands, Heart) — a three-variable function.",
+    m5_wrapup: "Job is what, Position is where, Title is how-it-sounds. With the triangle aligned and K-S-A (Head/Hands/Heart) added, you have the real starting point of HRM. Without this foundation, compensation and performance stand on sand.",
+    m5_terms: [
+      { front: "Job", back: "Description of work content (what), written in the JD" },
+      { front: "Position", back: "A slot on the org chart (where), defined by the chart" },
+      { front: "Title", back: "External business-card label (how named), set by HR and market convention" },
+      { front: "Title Inflation", back: "Title bloat — name without authority, a common organizational disease" },
+      { front: "Competency = K+S+A", back: "Competency = Knowledge + Skill + Attitude" },
+      { front: "3H Model", back: "Head (Knowledge) + Hands (Skill) + Heart (Attitude)" },
+      { front: "JD (Job Description)", back: "Job description — the public-facing recruitment posting (e.g. on 104)" },
+      { front: "Talent = f(Head, Hands, Heart)", back: "Talent is a three-variable function — none of the three is dispensable" }
+    ],
+    m5_q: [
+      { q: "What is the difference between Job, Position, and Title?", opts: ["They are identical", "What / where / how named", "All mean salary", "All mean seniority"], ans: _A1, exp: "Job = what (content), Position = where (org chart slot), Title = how named (business card label)." },
+      { q: "A 'Senior XX Director' title paired with a junior position and single-product job — this is called?", opts: ["Job Rotation", "Title Inflation", "Position Sharing", "Skill Gap"], ans: _A1, exp: "Title Inflation — name without authority, undermining compensation and trust." },
+      { q: "In the 3H model, 'Heart' maps to which K-S-A element?", opts: ["Knowledge", "Skill", "Attitude", "Experience"], ans: _A2, exp: "Heart corresponds to Attitude — individual will and mindset." },
+      { q: "'Head without Heart' describes what kind of talent?", opts: ["A trained execution machine", "Wasted talent", "Empty passion", "Perfect talent"], ans: _A1, exp: "Knowledge without Attitude — knows but unwilling — is wasted talent." }
+    ],
+
+    // M6 Performance & Value
+    m6_nav: "6. Performance & Value",
+    m6_title: "Performance = f(Resources, Capability, Culture) → WTP",
+    m6_overview: "Organizational performance = f(Resources, Capability, Culture). Externally, organizations switch between Outside-in (adapt) and Inside-out (create). Using JTBD with Pains/Gains, they design Pain Relievers and Gain Creators to lift customer WTP.",
+    m6_highlights: ["Resources + Capability + Culture", "Outside-in vs Inside-out", "JTBD", "Pains & Gains", "WTP"],
+    m6_p1: "Organizational performance follows the formula f(Resources, Capability, Culture). Resources are what you have — capital, talent, equipment, brand, IP. Capability is what you can do — R&D, manufacturing, marketing, organizational learning. Culture is how you do it — the collective values and behavioral habits. None is dispensable: Resources without Capability is dormant capital; Capability without Culture is unsustainable execution; Culture without Resources is an empty kitchen.",
+    m6_p2: "Facing the external environment, organizations have two strategic orientations. Outside-in derives internal capability from market trends — adapting. See the EV trend, build a battery R&D team; see AI rising, build an LLM team. Inside-out actively creates markets from existing capabilities — creating. Apple defined the smartphone with design capability; Tesla defined the EV with battery-software integration. Great organizations switch dynamically between the two — neither dragged by environment nor closed off from it.",
+    m6_p3: "At the micro level, value is defined by customer JTBD (Jobs To Be Done). Customers 'hire' products/services to get a job done. The job has two sides: Pains (to be relieved) and Gains (to be created). The matching designs are Pain Reliever and Gain Creator. Together they determine the customer's WTP (Willingness-To-Pay). WTP is not cost-plus pricing but a reflection of perceived value — the same cup of coffee has WTP 35 NTD at a convenience store and 150 NTD at a specialty cafe. The difference is not the bean, but which pains were relieved and which gains were created.",
+    m6_wrapup: "Performance comes from integrating Resources, Capability, and Culture; strategy switches between Outside-in and Inside-out; value is designed through Pains/Gains and validated by WTP. With this chain complete, the analysis of organizational behavior and management is whole.",
+    m6_terms: [
+      { front: "Performance Function", back: "Org Performance = f(Resources, Capability, Culture)" },
+      { front: "Outside-in", back: "Derive internal capability from market trends — adaptation" },
+      { front: "Inside-out", back: "Create markets from existing capabilities — creation" },
+      { front: "JTBD (Jobs To Be Done)", back: "Customers hire products to get a specific job done" },
+      { front: "Pain Reliever", back: "Designs that solve customer Pains" },
+      { front: "Gain Creator", back: "Designs that amplify customer Gains" },
+      { front: "WTP", back: "Willingness-To-Pay — reflects perceived value, not cost" },
+      { front: "Potential Customer", back: "Not yet converted target audience, still part of TA" }
+    ],
+    m6_q: [
+      { q: "The three variables of organizational performance are?", opts: ["Revenue, Cost, Profit", "Resources, Capability, Culture", "Employees, Products, Customers", "Strategy, Execution, Review"], ans: _A1, exp: "Performance = f(Resources, Capability, Culture)." },
+      { q: "'Tesla defined the EV market using battery and software capabilities.' Which strategic orientation?", opts: ["Outside-in adaptation", "Inside-out creation", "PESTEL analysis", "Five Forces"], ans: _A1, exp: "Inside-out creates markets from internal capability — Tesla is a classic case." },
+      { q: "Why pay 150 NTD for specialty coffee instead of 35 NTD?", opts: ["Much higher bean cost", "Pains relieved and gains created", "Market monopoly", "Government subsidy"], ans: _A1, exp: "WTP reflects perceived value — sum of Pain Reliever and Gain Creator, not cost-plus." },
+      { q: "In JTBD, what are the two value categories?", opts: ["Revenue and Cost", "Pains and Gains", "Customer and Consumer", "Resources and Capability"], ans: _A1, exp: "JTBD splits customer needs into Pains (to be relieved) and Gains (to be created)." }
+    ],
+
+    // M{N+1} Lab
+    mlab_nav: "7. Interactive Lab",
+    mlab_title: "Interactive Lab",
+    mlab_desc: "Four interactive tools turn abstract theory into operable analysis — from PESTEL radar and user classifier to 3H talent self-assessment and WTP simulator. Step by step, the six modules become tools you can actually use.",
+    mlab_labs: [
+      { title: "🌐 PESTEL Impact Radar", desc: "Score six dimensions and generate a live macro-environment map for your industry" },
+      { title: "🎯 User Classifier", desc: "Enter a target and the system tells you if it's institutional, corporate (large/MSE/micro), or individual" },
+      { title: "🧠 3H Talent Self-Check", desc: "Self-assess on Head, Hands, and Heart to see the balance of your talent structure" },
+      { title: "💰 WTP Value Simulator", desc: "Input Pains and Gains to simulate how design combos lift customer WTP" }
+    ],
+
+    // M{N+2} Resources
+    mres_nav: "8. Learning Resources",
+    mres_title: "External Learning Resources",
+    mres_desc: "Curated resources for OB & Management — classic theories, practical tools, academic journals, and Taiwan-localized cases. Work through them progressively alongside this site's modules for mutual reinforcement.",
+
+    // Footer
+    date: "Version 2026.05.16",
+    copyright: "For Educational Use Only",
+    architect_label: "Architect:",
+    architect_name: "Prof. Shihmin Lo",
+    architect_url: "https://www.ibs.ncnu.edu.tw/index.php/faculty/tenured-professor/299-smlo"
+  }
+};
+
+// ============================================
+// SVG Icons (inline)
+// ============================================
+const IconBookOpen = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>);
+const IconAlertTriangle = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>);
+const IconCheckCircle = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>);
+const IconGlobe = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>);
+const IconChevronRight = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>);
+const IconChevronUp = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"/></svg>);
+const IconMenu = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>);
+const IconX = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>);
+const IconMoon = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>);
+const IconSun = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>);
+const IconPlay = ({size=16}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>);
+const IconPause = ({size=16}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>);
+const IconSquare = ({size=16}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>);
+const IconArrowRight = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>);
+const IconActivity = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>);
+const IconCpu = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>);
+const IconTrendingUp = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>);
+const IconLayers = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>);
+const IconFlag = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>);
+const IconZap = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>);
+const IconFlask = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2v6L4 18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2L15 8V2"/><line x1="9" y1="2" x2="15" y2="2"/></svg>);
+const IconZapLab = IconFlask;
+const IconHome = ({size=18}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12 12 3l9 9"/><path d="M5 10v10a1 1 0 0 0 1 1h3v-6h6v6h3a1 1 0 0 0 1-1V10"/></svg>);
+const IconUsers = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>);
+const IconBriefcase = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>);
+const IconDollar = ({size=20}) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>);
+
+// ============================================
+// FlipCardDeck (每次從剩餘隨機抽 2 張)
+// ============================================
+const FlipCardDeck = ({ terms, t, moduleId, onCardRead }) => {
+  const [groupIdx, setGroupIdx] = useState(0);
+  const [flipped, setFlipped] = useState({});
+  const [readSet, setReadSet] = useState(new Set());
+  const [shownSet, setShownSet] = useState(new Set());
+
+  const [shuffledOrder] = useState(() =>
+    [...Array(terms.length).keys()].sort(() => Math.random() - 0.5)
+  );
+
+  const groupSize = 2;
+  const totalGroups = Math.ceil(terms.length / groupSize);
+  const startIdx = groupIdx * groupSize;
+  const currentCardIndices = shuffledOrder.slice(startIdx, startIdx + groupSize);
+
+  useEffect(() => {
+    const newShown = new Set(shownSet);
+    currentCardIndices.forEach(idx => newShown.add(idx));
+    if (newShown.size !== shownSet.size) setShownSet(newShown);
+  }, [groupIdx]);
+
+  const handleFlip = (origIdx) => {
+    setFlipped(f => ({ ...f, [origIdx]: !f[origIdx] }));
+    if (!readSet.has(origIdx)) {
+      const newRead = new Set(readSet); newRead.add(origIdx); setReadSet(newRead);
+      if (onCardRead) onCardRead(moduleId, newRead.size, shownSet.size, terms.length);
+    }
+  };
+
+  const statusText = t.flip_status
+    .replace('{read}', readSet.size).replace('{shown}', shownSet.size).replace('{total}', terms.length);
+
+  return (
+    <div className="mt-8">
+      <h3 className="text-lg font-bold uppercase tracking-wider text-slate-500 mb-2">{t.key_terms}</h3>
+      <p className="text-sm text-slate-400 mb-4">{statusText}</p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {currentCardIndices.map((origIdx) => {
+          const term = terms[origIdx];
+          return (
+            <div key={origIdx} className="perspective cursor-pointer h-36" onClick={() => handleFlip(origIdx)}>
+              <div className={`transform-style-3d relative w-full h-full transition-transform duration-500 ${flipped[origIdx] ? 'rotate-y-180' : ''}`}>
+                <div className="backface-hidden absolute inset-0 bg-white dark:bg-slate-800 rounded-xl p-4 flex flex-col items-center justify-center border border-slate-200 dark:border-slate-700 shadow-sm">
+                  <p className="font-serif font-bold text-center text-[#004030] dark:text-[#D8C3A5]">{term.front}</p>
+                  <p className="text-xs text-slate-400 mt-2">{t.flip_prompt}</p>
+                </div>
+                <div className="backface-hidden rotate-y-180 absolute inset-0 bg-[#004030] dark:bg-slate-700 rounded-xl p-4 flex items-center justify-center">
+                  <p className="text-sm text-center text-[#D8C3A5] dark:text-slate-200 leading-relaxed">{term.back}</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-center gap-3 mt-4">
+        <button onClick={() => { setGroupIdx(0); setFlipped({}); }}
+          className="px-4 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+          {t.flip_retry}
+        </button>
+        <button onClick={() => groupIdx < totalGroups-1 && setGroupIdx(groupIdx+1)}
+          disabled={groupIdx >= totalGroups-1}
+          className="px-4 py-2 text-sm bg-[#004030] dark:bg-[#D8C3A5] text-white dark:text-[#004030] font-bold rounded-lg disabled:opacity-40">
+          {t.flip_next}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// ModuleQuiz (混淆 + 洗牌 + 錯題追蹤)
+// ============================================
+const ModuleQuiz = ({ questions, t, moduleId, onQuizSubmit, moduleName }) => {
+  const [selected, setSelected] = useState({});
+  const [submitted, setSubmitted] = useState({});
+  const [groupIdx, setGroupIdx] = useState(0);
+  const groupSize = 2;
+
+  const [quizIndices] = useState(() =>
+    [...Array(questions.length).keys()].sort(() => Math.random() - 0.5)
+  );
+  const totalGroups = Math.ceil(quizIndices.length / groupSize);
+
+  const [shuffledMaps] = useState(() =>
+    quizIndices.map(qIdx => {
+      const n = questions[qIdx].opts.length;
+      return [...Array(n).keys()].sort(() => Math.random() - 0.5);
+    })
+  );
+
+  const totalAnswered = Object.keys(selected).length;
+  const computeCorrect = () => {
+    let c = 0;
+    quizIndices.forEach((qIdx, qi) => {
+      if (selected[qi] === undefined) return;
+      if (shuffledMaps[qi][selected[qi]] === _d(questions[qIdx].ans)) c++;
+    });
+    return c;
+  };
+  const statusText = t.quiz_status
+    .replace('{correct}', computeCorrect())
+    .replace('{answered}', totalAnswered)
+    .replace('{total}', quizIndices.length);
+
+  const currentStart = groupIdx * groupSize;
+  const currentIndices = quizIndices.slice(currentStart, currentStart + groupSize);
+
+  const handleGroupSubmit = () => {
+    const allDone = currentIndices.every((_, i) => selected[currentStart + i] !== undefined);
+    if (!allDone) return;
+    setSubmitted(s => ({ ...s, [groupIdx]: true }));
+    if (groupIdx === totalGroups - 1 || Object.keys(submitted).length + 1 === totalGroups) {
+      const wrongQs = [];
+      let correct = 0;
+      quizIndices.forEach((qIdx, qi) => {
+        if (selected[qi] === undefined) return;
+        if (shuffledMaps[qi][selected[qi]] === _d(questions[qIdx].ans)) correct++;
+        else wrongQs.push(questions[qIdx].q);
+      });
+      onQuizSubmit(moduleId, correct, quizIndices.length, wrongQs, moduleName);
+    }
+  };
+
+  return (
+    <div className="mt-8 bg-slate-50 dark:bg-slate-900/50 rounded-2xl p-6 border border-slate-200 dark:border-slate-700">
+      <h3 className="text-lg font-bold font-serif text-[#004030] dark:text-[#D8C3A5] mb-2">{t.quiz_title}</h3>
+      <p className="text-sm text-slate-400 mb-6">{statusText}</p>
+      {currentIndices.map((qIdx, localI) => {
+        const qi = currentStart + localI;
+        const q = questions[qIdx];
+        const sMap = shuffledMaps[qi];
+        const isGrpSub = !!submitted[groupIdx];
+        return (
+          <div key={qIdx} className="mb-6">
+            <p className="font-bold mb-3">{qi+1}. {q.q}</p>
+            <div className="space-y-2">
+              {sMap.map((origIdx, dIdx) => {
+                const isCorrect = origIdx === _d(q.ans);
+                const isSel = selected[qi] === dIdx;
+                return (
+                  <button key={dIdx} onClick={() => !isGrpSub && setSelected(s => ({...s, [qi]: dIdx}))}
+                    className={`w-full text-left px-4 py-3 rounded-lg border transition-all text-sm
+                      ${isGrpSub
+                        ? isCorrect ? 'bg-green-100 border-green-500 dark:bg-green-900/30 dark:text-green-300'
+                          : isSel ? 'bg-red-100 border-red-400 dark:bg-red-900/30 dark:text-red-300' : 'border-slate-200 dark:border-slate-700'
+                        : isSel ? 'border-[#004030] dark:border-[#D8C3A5] bg-[#004030]/5' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                      }`}>
+                    {q.opts[origIdx]}
+                  </button>
+                );
+              })}
+            </div>
+            {isGrpSub && (
+              <p className={`mt-2 text-sm italic ${
+                shuffledMaps[qi][selected[qi]] === _d(q.ans)
+                  ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'
+              }`}>
+                {shuffledMaps[qi][selected[qi]] === _d(q.ans)
+                  ? `✓ ${t.correct}` : `✗ ${t.incorrect}`} — {t.explanation}:{q.exp}
+              </p>
+            )}
+          </div>
+        );
+      })}
+      <div className="flex items-center gap-3 flex-wrap">
+        {!submitted[groupIdx]
+          ? <button onClick={handleGroupSubmit}
+              disabled={!currentIndices.every((_,i) => selected[currentStart+i] !== undefined)}
+              className="px-6 py-2 bg-[#004030] dark:bg-[#D8C3A5] text-white dark:text-[#004030] font-bold rounded-lg disabled:opacity-40">
+              {t.submit}
+            </button>
+          : <>
+              {groupIdx < totalGroups-1 && (
+                <button onClick={() => setGroupIdx(groupIdx+1)}
+                  className="px-6 py-2 bg-[#004030] dark:bg-[#D8C3A5] text-white dark:text-[#004030] font-bold rounded-lg">
+                  {t.quiz_next}
+                </button>
+              )}
+              <button onClick={() => { setGroupIdx(0); setSelected({}); setSubmitted({}); }}
+                className="px-6 py-2 border border-[#004030] dark:border-[#D8C3A5] text-[#004030] dark:text-[#D8C3A5] font-bold rounded-lg">
+                {t.quiz_retry}
+              </button>
+            </>
+        }
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// H2 標題
+// ============================================
+const H2 = ({ children, icon, number }) => (
+  <h2 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-[#004030] dark:text-[#D8C3A5] mb-6 flex items-center gap-3 flex-wrap">
+    {icon && <span className="text-2xl">{icon}</span>}
+    {number !== undefined && <span>{number}.</span>}
+    <span>{children}</span>
+  </h2>
+);
+
+// ============================================
+// LinkCard
+// ============================================
+const LinkCard = ({label, url, desc}) => (
+  <a href={url} target="_blank" rel="noopener noreferrer"
+    className="block bg-white dark:bg-slate-800 rounded-xl p-4 border border-slate-200 dark:border-slate-700 hover:border-[#004030] dark:hover:border-[#D8C3A5] hover:shadow-md transition-all group">
+    <span className="font-bold font-serif text-sm text-[#004030] dark:text-[#D8C3A5] group-hover:underline">{label}</span>
+    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">{desc}</p>
+  </a>
+);
+
+// ============================================
+// Toast 元件 (版權提示)
+// ============================================
+const Toast = ({ message, onDone }) => {
+  useEffect(() => {
+    const tm = setTimeout(onDone, 2200);
+    return () => clearTimeout(tm);
+  }, []);
+  return (
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] toast-pop">
+      <div className="bg-[#004030] dark:bg-[#D8C3A5] text-[#D8C3A5] dark:text-[#004030] px-5 py-3 rounded-xl shadow-2xl text-sm font-medium">
+        🔒 {message}
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// Lab 子元件 (頂層宣告)
+// ============================================
+const LabPestelRadar = ({ lang }) => {
+  const dims = lang==='zh'
+    ? ['政治','經濟','社會','科技','環境','法律']
+    : ['Political','Economic','Social','Tech.','Env.','Legal'];
+  const [scores, setScores] = useState([3,3,3,3,3,3]);
+  const cx = 160, cy = 160, r = 110;
+  const points = scores.map((s, i) => {
+    const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+    const dist = (s / 5) * r;
+    return [cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist];
+  });
+  const polygon = points.map(p => p.join(',')).join(' ');
+  const labelPts = dims.map((_, i) => {
+    const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+    return [cx + Math.cos(angle) * (r+20), cy + Math.sin(angle) * (r+20)];
+  });
+  return (
+    <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-slate-200 dark:border-slate-700">
+      <h3 className="font-bold font-serif text-lg text-[#004030] dark:text-[#D8C3A5] mb-2">🌐 {lang==='zh'?'PESTEL 影響力雷達':'PESTEL Impact Radar'}</h3>
+      <p className="text-sm text-slate-500 mb-4">{lang==='zh'?'對六大面向打分(1=低、5=高),即時生成你的產業總體環境圖譜':'Score each dimension (1=low, 5=high) and see your industry map'}</p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+        <svg viewBox="0 0 320 320" className="w-full max-w-xs mx-auto" onContextMenu={e=>{e.preventDefault();showCopyrightToast();}}>
+          {[1,2,3,4,5].map(lvl=> {
+            const pts = dims.map((_,i)=>{
+              const ang = (Math.PI*2*i)/6 - Math.PI/2;
+              return [cx+Math.cos(ang)*(lvl/5)*r, cy+Math.sin(ang)*(lvl/5)*r].join(',');
+            }).join(' ');
+            return <polygon key={lvl} points={pts} fill="none" stroke="currentColor" strokeOpacity="0.15" className="text-slate-400" />;
+          })}
+          <polygon points={polygon} fill="#004030" fillOpacity="0.3" stroke="#004030" strokeWidth="2" className="dark:fill-[#D8C3A5] dark:fill-opacity-30 dark:stroke-[#D8C3A5]" />
+          {labelPts.map((p,i)=>(
+            <text key={i} x={p[0]} y={p[1]} textAnchor="middle" dominantBaseline="middle" fontSize="12" className="fill-slate-700 dark:fill-slate-300">{dims[i]}</text>
+          ))}
+        </svg>
+        <div className="space-y-3">
+          {dims.map((d,i)=>(
+            <div key={i}>
+              <div className="flex justify-between text-sm mb-1">
+                <span className="font-medium">{d}</span><span className="text-[#004030] dark:text-[#D8C3A5] font-bold">{scores[i]}</span>
+              </div>
+              <input type="range" min="1" max="5" value={scores[i]}
+                onChange={e=>{const s=[...scores]; s[i]=+e.target.value; setScores(s);}}
+                className="w-full accent-[#004030] dark:accent-[#D8C3A5]" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const LabUserClassifier = ({ lang }) => {
+  const [pick, setPick] = useState(null);
+  const opts = [
+    { id:'gov', zh:'縣市政府', en:'County Government', cat:lang==='zh'?'機構用戶(非營利)':'Institutional (non-profit)', color:'#0F6E56' },
+    { id:'univ', zh:'公立大學', en:'Public University', cat:lang==='zh'?'機構用戶(非營利)':'Institutional (non-profit)', color:'#0F6E56' },
+    { id:'ngo', zh:'環保 NGO', en:'Environmental NGO', cat:lang==='zh'?'機構用戶(非營利)':'Institutional (non-profit)', color:'#0F6E56' },
+    { id:'tsmc', zh:'台積電', en:'TSMC', cat:lang==='zh'?'企業用戶 / 大型(Large)':'Corporate / Large', color:'#993C1D' },
+    { id:'mse', zh:'機械工廠(80 人)', en:'Machinery Factory (80 ppl)', cat:lang==='zh'?'企業用戶 / 中小(MSE)':'Corporate / MSE', color:'#D85A30' },
+    { id:'soho', zh:'設計工作室(3 人)', en:'Design Studio (3 ppl)', cat:lang==='zh'?'企業用戶 / 微型(SOHO)':'Corporate / Micro (SOHO)', color:'#F0997B' },
+    { id:'consumer', zh:'一般消費者', en:'Individual Consumer', cat:lang==='zh'?'個人用戶(2C)':'Individual (2C)', color:'#185FA5' }
+  ];
+  return (
+    <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-slate-200 dark:border-slate-700">
+      <h3 className="font-bold font-serif text-lg text-[#004030] dark:text-[#D8C3A5] mb-2">🎯 {lang==='zh'?'用戶分類器':'User Classifier'}</h3>
+      <p className="text-sm text-slate-500 mb-4">{lang==='zh'?'點選目標對象,系統判斷分類':'Click a target to see its classification'}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
+        {opts.map(o=>(
+          <button key={o.id} onClick={()=>setPick(o)}
+            className={`p-3 rounded-lg border text-sm transition-all
+              ${pick?.id===o.id ? 'border-[#004030] dark:border-[#D8C3A5] bg-[#004030]/10 dark:bg-[#D8C3A5]/10' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'}`}>
+            {lang==='zh'?o.zh:o.en}
+          </button>
+        ))}
+      </div>
+      {pick && (
+        <div className="p-4 rounded-lg" style={{background:pick.color+'20', borderLeft:`4px solid ${pick.color}`}}>
+          <p className="text-xs text-slate-500 mb-1">{lang==='zh'?'分類結果':'Classification'}</p>
+          <p className="font-bold text-lg" style={{color:pick.color}}>{pick.cat}</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const Lab3HSelfCheck = ({ lang }) => {
+  const [h1, setH1] = useState(50);
+  const [h2, setH2] = useState(50);
+  const [h3, setH3] = useState(50);
+  const avg = Math.round((h1+h2+h3)/3);
+  const dim = Math.min(h1,h2,h3);
+  const gap = Math.max(h1,h2,h3) - dim;
+  const advice = lang==='zh'
+    ? (gap < 20 ? '✅ 三面向平衡,人才結構穩健' : (h1===dim?'⚠️ 加強 Head(知識)':h2===dim?'⚠️ 加強 Hands(技能)':'⚠️ 加強 Heart(態度)'))
+    : (gap < 20 ? '✅ Balanced talent profile' : (h1===dim?'⚠️ Strengthen Head (Knowledge)':h2===dim?'⚠️ Strengthen Hands (Skill)':'⚠️ Strengthen Heart (Attitude)'));
+  return (
+    <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-slate-200 dark:border-slate-700">
+      <h3 className="font-bold font-serif text-lg text-[#004030] dark:text-[#D8C3A5] mb-2">🧠 {lang==='zh'?'3H 人才自評':'3H Talent Self-Check'}</h3>
+      <p className="text-sm text-slate-500 mb-4">{lang==='zh'?'對腦袋、手腳、心三個面向自評(0–100)':'Self-rate Head, Hands, Heart (0–100)'}</p>
+      <div className="space-y-4">
+        {[
+          {label:lang==='zh'?'🧠 腦袋 (Head / Knowledge)':'🧠 Head (Knowledge)', val:h1, set:setH1, color:'#185FA5'},
+          {label:lang==='zh'?'🖐️ 手腳 (Hands / Skill)':'🖐️ Hands (Skill)', val:h2, set:setH2, color:'#0F6E56'},
+          {label:lang==='zh'?'❤️ 心 (Heart / Attitude)':'❤️ Heart (Attitude)', val:h3, set:setH3, color:'#A32D2D'}
+        ].map((it,i)=>(
+          <div key={i}>
+            <div className="flex justify-between text-sm mb-1"><span className="font-medium">{it.label}</span><span className="font-bold" style={{color:it.color}}>{it.val}</span></div>
+            <input type="range" min="0" max="100" value={it.val} onChange={e=>it.set(+e.target.value)} className="w-full" style={{accentColor:it.color}} />
+          </div>
+        ))}
+      </div>
+      <div className="mt-5 p-4 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
+        <p className="text-sm text-slate-500 mb-1">{lang==='zh'?'綜合分析':'Analysis'}</p>
+        <p className="text-sm">{lang==='zh'?'平均分':'Average'}: <span className="font-bold text-[#004030] dark:text-[#D8C3A5]">{avg}</span> · {lang==='zh'?'最大落差':'Max gap'}: <span className="font-bold">{gap}</span></p>
+        <p className="mt-2 font-medium">{advice}</p>
+      </div>
+    </div>
+  );
+};
+
+const LabWtpSimulator = ({ lang }) => {
+  const [pains, setPains] = useState(40);
+  const [gains, setGains] = useState(30);
+  const base = 35;
+  const wtp = Math.round(base + pains*1.2 + gains*1.5);
+  return (
+    <div className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-slate-200 dark:border-slate-700">
+      <h3 className="font-bold font-serif text-lg text-[#004030] dark:text-[#D8C3A5] mb-2">💰 {lang==='zh'?'WTP 價值試算':'WTP Value Simulator'}</h3>
+      <p className="text-sm text-slate-500 mb-4">{lang==='zh'?'基準價 35 元,模擬 Pain Reliever 與 Gain Creator 對 WTP 的影響':'Base price 35; simulate how Pain Reliever & Gain Creator lift WTP'}</p>
+      <div className="space-y-4">
+        <div>
+          <div className="flex justify-between text-sm mb-1"><span>🔴 {lang==='zh'?'Pain Reliever 強度':'Pain Reliever strength'}</span><span className="font-bold text-red-600">{pains}</span></div>
+          <input type="range" min="0" max="100" value={pains} onChange={e=>setPains(+e.target.value)} className="w-full accent-red-500" />
+        </div>
+        <div>
+          <div className="flex justify-between text-sm mb-1"><span>🟢 {lang==='zh'?'Gain Creator 強度':'Gain Creator strength'}</span><span className="font-bold text-green-600">{gains}</span></div>
+          <input type="range" min="0" max="100" value={gains} onChange={e=>setGains(+e.target.value)} className="w-full accent-green-500" />
+        </div>
+      </div>
+      <div className="mt-5 p-5 bg-gradient-to-br from-[#004030]/10 to-[#D8C3A5]/10 dark:from-[#D8C3A5]/10 dark:to-[#004030]/10 rounded-xl text-center">
+        <p className="text-xs text-slate-500 mb-1">{lang==='zh'?'顧客 WTP(願付價格)':'Customer WTP'}</p>
+        <p className="text-4xl font-black font-serif text-[#004030] dark:text-[#D8C3A5]">${wtp}</p>
+        <p className="text-xs text-slate-500 mt-2">{lang==='zh'?`相較基準 +${wtp-base} 元`:`+${wtp-base} vs base`}</p>
+      </div>
+    </div>
+  );
+};
+
+// ============================================
+// 模組清單(動態編號 + icon)
+// ============================================
+const modulesList = [
+  { id: 0,        icon: '📋', num: 0,        title_key: 'm0_nav' },
+  { id: 1,        icon: '🌐', num: 1,        title_key: 'm1_nav' },
+  { id: 2,        icon: '🏭', num: 2,        title_key: 'm2_nav' },
+  { id: 3,        icon: '🧩', num: 3,        title_key: 'm3_nav' },
+  { id: 4,        icon: '🎯', num: 4,        title_key: 'm4_nav' },
+  { id: 5,        icon: '👥', num: 5,        title_key: 'm5_nav' },
+  { id: 6,        icon: '📈', num: 6,        title_key: 'm6_nav' },
+  { id: IDX_LAB,  icon: '🧪', num: IDX_LAB,  title_key: 'mlab_nav' },
+  { id: IDX_RES,  icon: '🌍', num: IDX_RES,  title_key: 'mres_nav' },
+  { id: IDX_ANA,  icon: '📊', num: IDX_ANA,  title_key: 'analytics_title' }
+];
+
+const moduleH2Icons = {
+  0: '📋', 1: '🌐', 2: '🏭', 3: '🧩', 4: '🎯', 5: '👥', 6: '📈',
+  [IDX_LAB]: '🧪', [IDX_RES]: '🌍', [IDX_ANA]: '📊'
+};
+
+// ============================================
+// 模組 SVG 圖(每模組一張)
+// ============================================
+const ModuleSvg = ({ module, lang }) => {
+  if (module === 1) {
+    // PESTEL 六角圖
+    const dims = lang==='zh'
+      ? ['政治','經濟','社會','科技','環境','法律']
+      : ['Political','Economic','Social','Tech.','Env.','Legal'];
+    const cx=200,cy=160,r=110;
+    const pts = dims.map((_,i)=>{
+      const ang=(Math.PI*2*i)/6-Math.PI/2;
+      return [cx+Math.cos(ang)*r, cy+Math.sin(ang)*r];
+    });
+    return (
+      <svg viewBox="0 0 400 340" className="w-full max-w-md" onContextMenu={e=>{e.preventDefault();showCopyrightToast();}}>
+        <polygon points={pts.map(p=>p.join(',')).join(' ')} fill="#004030" fillOpacity="0.1" stroke="#004030" strokeWidth="1.5" className="dark:fill-[#D8C3A5] dark:fill-opacity-10 dark:stroke-[#D8C3A5]"/>
+        {pts.map((p,i)=>(
+          <g key={i}>
+            <circle cx={p[0]} cy={p[1]} r="6" fill="#004030" className="dark:fill-[#D8C3A5]"/>
+            <text x={cx+(p[0]-cx)*1.25} y={cy+(p[1]-cy)*1.25} textAnchor="middle" dominantBaseline="middle" fontSize="13" fontWeight="bold" className="fill-slate-700 dark:fill-slate-300">{dims[i]}</text>
+          </g>
+        ))}
+        <text x={cx} y={cy-5} textAnchor="middle" fontSize="14" fontWeight="bold" className="fill-[#004030] dark:fill-[#D8C3A5]">PESTEL</text>
+        <text x={cx} y={cy+15} textAnchor="middle" fontSize="11" className="fill-slate-500">{lang==='zh'?'總體環境':'Macro Env.'}</text>
+      </svg>
+    );
+  }
+  if (module === 2) {
+    return (
+      <svg viewBox="0 0 500 280" className="w-full max-w-2xl" onContextMenu={e=>{e.preventDefault();showCopyrightToast();}}>
+        <rect x="20" y="100" width="140" height="80" rx="12" fill="#0F6E56" fillOpacity="0.15" stroke="#0F6E56" strokeWidth="1.5"/>
+        <text x="90" y="135" textAnchor="middle" fontSize="14" fontWeight="bold" className="fill-[#0F6E56] dark:fill-[#5DCAA5]">Industry</text>
+        <text x="90" y="155" textAnchor="middle" fontSize="11" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'∑ 供給端':'∑ Supply-side'}</text>
+        <rect x="340" y="100" width="140" height="80" rx="12" fill="#185FA5" fillOpacity="0.15" stroke="#185FA5" strokeWidth="1.5"/>
+        <text x="410" y="135" textAnchor="middle" fontSize="14" fontWeight="bold" className="fill-[#185FA5] dark:fill-[#85B7EB]">Market</text>
+        <text x="410" y="155" textAnchor="middle" fontSize="11" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'∑ 需求端':'∑ Demand-side'}</text>
+        <line x1="160" y1="140" x2="340" y2="140" stroke="currentColor" strokeWidth="1.5" className="text-slate-400"/>
+        <polygon points="335,135 345,140 335,145" fill="currentColor" className="text-slate-400"/>
+        <polygon points="165,135 155,140 165,145" fill="currentColor" className="text-slate-400"/>
+        <text x="250" y="100" textAnchor="middle" fontSize="11" className="fill-slate-500">Competitors</text>
+        <text x="250" y="115" textAnchor="middle" fontSize="10" fontWeight="bold" className="fill-red-500">↓</text>
+        <text x="250" y="170" textAnchor="middle" fontSize="10" fontWeight="bold" className="fill-green-600">↑</text>
+        <text x="250" y="185" textAnchor="middle" fontSize="11" className="fill-slate-500">Complementors</text>
+        <text x="250" y="50" textAnchor="middle" fontSize="13" fontWeight="bold" className="fill-[#004030] dark:fill-[#D8C3A5] font-serif">Your Value</text>
+        <text x="250" y="225" textAnchor="middle" fontSize="11" className="fill-slate-500" fontStyle="italic">{lang==='zh'?'產業看供給,市場看需求':'Industry = Supply, Market = Demand'}</text>
+      </svg>
+    );
+  }
+  if (module === 3) {
+    return (
+      <svg viewBox="0 0 500 320" className="w-full max-w-2xl" onContextMenu={e=>{e.preventDefault();showCopyrightToast();}}>
+        <rect x="30" y="40" width="440" height="70" rx="12" fill="#7F77DD" fillOpacity="0.15" stroke="#7F77DD" strokeWidth="1.5"/>
+        <text x="60" y="68" fontSize="13" fontWeight="bold" className="fill-[#3C3489] dark:fill-[#CECBF6]">🧠 Organization · {lang==='zh'?'整體':'Whole'}</text>
+        <text x="60" y="90" fontSize="11" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'軸轉文化 · Culture Pivot':'Culture Pivot'}</text>
+        <text x="420" y="80" fontSize="20" textAnchor="middle">🧠</text>
+        <rect x="30" y="125" width="440" height="70" rx="12" fill="#0F6E56" fillOpacity="0.15" stroke="#0F6E56" strokeWidth="1.5"/>
+        <text x="60" y="153" fontSize="13" fontWeight="bold" className="fill-[#0F6E56] dark:fill-[#5DCAA5]">🖐️ Team · {lang==='zh'?'群體':'Group'}</text>
+        <text x="60" y="175" fontSize="11" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'化解派系 · Resolve Factions':'Resolve Factions'}</text>
+        <text x="420" y="165" fontSize="20" textAnchor="middle">🖐️</text>
+        <rect x="30" y="210" width="440" height="70" rx="12" fill="#A32D2D" fillOpacity="0.15" stroke="#A32D2D" strokeWidth="1.5"/>
+        <text x="60" y="238" fontSize="13" fontWeight="bold" className="fill-[#A32D2D] dark:fill-[#F09595]">❤️ Individual · {lang==='zh'?'個體':'Person'}</text>
+        <text x="60" y="260" fontSize="11" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'跨世代留才 · Cross-gen Retention':'Cross-gen Retention'}</text>
+        <text x="420" y="250" fontSize="20" textAnchor="middle">❤️</text>
+        <text x="250" y="305" textAnchor="middle" fontSize="11" fontStyle="italic" className="fill-slate-500">{lang==='zh'?'三層 · 三題 · 三隱喻':'3 levels · 3 issues · 3 metaphors'}</text>
+      </svg>
+    );
+  }
+  if (module === 4) {
+    return (
+      <svg viewBox="0 0 520 360" className="w-full max-w-2xl" onContextMenu={e=>{e.preventDefault();showCopyrightToast();}}>
+        <rect x="190" y="10" width="140" height="40" rx="8" fill="#888780" fillOpacity="0.15" stroke="#888780" strokeWidth="1"/>
+        <text x="260" y="35" textAnchor="middle" fontSize="13" fontWeight="bold" className="fill-slate-700 dark:fill-slate-300">Users</text>
+        <line x1="260" y1="50" x2="130" y2="80" stroke="currentColor" strokeWidth="1" className="text-slate-400"/>
+        <line x1="260" y1="50" x2="390" y2="80" stroke="currentColor" strokeWidth="1" className="text-slate-400"/>
+        <rect x="50" y="80" width="160" height="50" rx="8" fill="#185FA5" fillOpacity="0.15" stroke="#185FA5" strokeWidth="1.5"/>
+        <text x="130" y="100" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#185FA5] dark:fill-[#85B7EB]">Individual (2C)</text>
+        <text x="130" y="118" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'個人用戶':'Individuals'}</text>
+        <rect x="310" y="80" width="160" height="50" rx="8" fill="#888780" fillOpacity="0.15" stroke="#888780" strokeWidth="1.5"/>
+        <text x="390" y="100" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-slate-700 dark:fill-slate-300">Organizational (2B)</text>
+        <text x="390" y="118" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'組織型用戶':'Orgs'}</text>
+        <line x1="390" y1="130" x2="280" y2="160" stroke="currentColor" strokeWidth="1" className="text-slate-400"/>
+        <line x1="390" y1="130" x2="500" y2="160" stroke="currentColor" strokeWidth="1" className="text-slate-400"/>
+        <rect x="200" y="160" width="160" height="50" rx="8" fill="#0F6E56" fillOpacity="0.2" stroke="#0F6E56" strokeWidth="1.5"/>
+        <text x="280" y="180" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#0F6E56] dark:fill-[#5DCAA5]">Institutional</text>
+        <text x="280" y="198" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'機構(非營利)':'Non-profit'}</text>
+        <rect x="420" y="160" width="80" height="50" rx="8" fill="#993C1D" fillOpacity="0.2" stroke="#993C1D" strokeWidth="1.5"/>
+        <text x="460" y="180" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#993C1D] dark:fill-[#F0997B]">Corporate</text>
+        <text x="460" y="198" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'企業':'For-profit'}</text>
+        <line x1="460" y1="210" x2="370" y2="240" stroke="currentColor" strokeWidth="1" className="text-slate-400"/>
+        <line x1="460" y1="210" x2="460" y2="240" stroke="currentColor" strokeWidth="1" className="text-slate-400"/>
+        <line x1="460" y1="210" x2="510" y2="240" stroke="currentColor" strokeWidth="1" className="text-slate-400" strokeDasharray="2,2"/>
+        <rect x="310" y="240" width="80" height="40" rx="6" fill="#993C1D" fillOpacity="0.15" stroke="#993C1D" strokeWidth="1"/>
+        <text x="350" y="258" textAnchor="middle" fontSize="10" fontWeight="bold" className="fill-[#993C1D] dark:fill-[#F0997B]">Large</text>
+        <text x="350" y="272" textAnchor="middle" fontSize="9" className="fill-slate-500">{lang==='zh'?'大型':'公開'}</text>
+        <rect x="420" y="240" width="80" height="40" rx="6" fill="#D85A30" fillOpacity="0.15" stroke="#D85A30" strokeWidth="1"/>
+        <text x="460" y="258" textAnchor="middle" fontSize="10" fontWeight="bold" className="fill-[#993C1D] dark:fill-[#F0997B]">MSE</text>
+        <text x="460" y="272" textAnchor="middle" fontSize="9" className="fill-slate-500">{lang==='zh'?'中小':'中小'}</text>
+        <rect x="280" y="295" width="80" height="40" rx="6" fill="#F0997B" fillOpacity="0.2" stroke="#F0997B" strokeWidth="1"/>
+        <text x="320" y="313" textAnchor="middle" fontSize="10" fontWeight="bold" className="fill-[#993C1D] dark:fill-[#F0997B]">Micro / SOHO</text>
+        <text x="320" y="327" textAnchor="middle" fontSize="9" className="fill-slate-500">{lang==='zh'?'微型':'微'}</text>
+        <text x="200" y="345" fontSize="10" fontStyle="italic" className="fill-slate-500">{lang==='zh'?'機構 ⫽ 企業(並列,非包含)':'Institutional ∥ Corporate (parallel, not subset)'}</text>
+      </svg>
+    );
+  }
+  if (module === 5) {
+    return (
+      <svg viewBox="0 0 540 320" className="w-full max-w-2xl" onContextMenu={e=>{e.preventDefault();showCopyrightToast();}}>
+        <text x="270" y="25" textAnchor="middle" fontSize="13" fontWeight="bold" className="fill-[#004030] dark:fill-[#D8C3A5]">Job · Position · Title {lang==='zh'?'三角':'Triangle'}</text>
+        <polygon points="270,55 130,210 410,210" fill="none" stroke="#D8C3A5" strokeWidth="2" strokeDasharray="5,3"/>
+        <rect x="200" y="45" width="140" height="50" rx="8" fill="#185FA5" fillOpacity="0.2" stroke="#185FA5" strokeWidth="1.5"/>
+        <text x="270" y="63" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#185FA5] dark:fill-[#85B7EB]">Job</text>
+        <text x="270" y="80" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'做什麼 (JD)':'What (JD)'}</text>
+        <rect x="50" y="190" width="160" height="50" rx="8" fill="#0F6E56" fillOpacity="0.2" stroke="#0F6E56" strokeWidth="1.5"/>
+        <text x="130" y="208" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#0F6E56] dark:fill-[#5DCAA5]">Position</text>
+        <text x="130" y="225" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'在哪 (組織圖)':'Where (Chart)'}</text>
+        <rect x="330" y="190" width="160" height="50" rx="8" fill="#A32D2D" fillOpacity="0.2" stroke="#A32D2D" strokeWidth="1.5"/>
+        <text x="410" y="208" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#A32D2D] dark:fill-[#F09595]">Title</text>
+        <text x="410" y="225" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'叫什麼 (名片)':'Named (Card)'}</text>
+        <text x="270" y="280" textAnchor="middle" fontSize="11" fontStyle="italic" className="fill-slate-500">{lang==='zh'?'三者相呼應 → 組織清晰 ; 脫鉤 → Title Inflation':'Aligned → Clear org ; Drifted → Title Inflation'}</text>
+        <text x="270" y="300" textAnchor="middle" fontSize="11" className="fill-[#004030] dark:fill-[#D8C3A5] font-bold">Talent = f(🧠 Head, 🖐️ Hands, ❤️ Heart) = f(K, S, A)</text>
+      </svg>
+    );
+  }
+  if (module === 6) {
+    return (
+      <svg viewBox="0 0 540 280" className="w-full max-w-2xl" onContextMenu={e=>{e.preventDefault();showCopyrightToast();}}>
+        <text x="270" y="25" textAnchor="middle" fontSize="13" fontWeight="bold" className="fill-[#004030] dark:fill-[#D8C3A5]">Performance = f(Resources, Capability, Culture)</text>
+        <rect x="40" y="50" width="140" height="55" rx="10" fill="#185FA5" fillOpacity="0.2" stroke="#185FA5" strokeWidth="1.5"/>
+        <text x="110" y="72" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#185FA5] dark:fill-[#85B7EB]">Resources</text>
+        <text x="110" y="90" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'資源':'資源'}</text>
+        <rect x="200" y="50" width="140" height="55" rx="10" fill="#0F6E56" fillOpacity="0.2" stroke="#0F6E56" strokeWidth="1.5"/>
+        <text x="270" y="72" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#0F6E56] dark:fill-[#5DCAA5]">Capability</text>
+        <text x="270" y="90" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'能力':'能力'}</text>
+        <rect x="360" y="50" width="140" height="55" rx="10" fill="#7F77DD" fillOpacity="0.2" stroke="#7F77DD" strokeWidth="1.5"/>
+        <text x="430" y="72" textAnchor="middle" fontSize="12" fontWeight="bold" className="fill-[#3C3489] dark:fill-[#CECBF6]">Culture</text>
+        <text x="430" y="90" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'文化':'文化'}</text>
+        <polygon points="265,115 275,115 270,135" fill="currentColor" className="text-slate-400"/>
+        <line x1="270" y1="105" x2="270" y2="115" stroke="currentColor" className="text-slate-400" strokeWidth="1.5"/>
+        <rect x="180" y="140" width="180" height="40" rx="8" fill="#004030" fillOpacity="0.1" stroke="#004030" strokeWidth="1.5"/>
+        <text x="270" y="165" textAnchor="middle" fontSize="13" fontWeight="bold" className="fill-[#004030] dark:fill-[#D8C3A5]">Org Performance</text>
+        <polygon points="265,190 275,190 270,210" fill="currentColor" className="text-slate-400"/>
+        <line x1="270" y1="180" x2="270" y2="190" stroke="currentColor" className="text-slate-400" strokeWidth="1.5"/>
+        <rect x="60" y="220" width="200" height="45" rx="10" fill="#A32D2D" fillOpacity="0.15" stroke="#A32D2D" strokeWidth="1.5"/>
+        <text x="160" y="240" textAnchor="middle" fontSize="11" fontWeight="bold" className="fill-[#A32D2D] dark:fill-[#F09595]">🔴 Pain Reliever</text>
+        <text x="160" y="256" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'解除痛點':'Relieve Pains'}</text>
+        <rect x="280" y="220" width="200" height="45" rx="10" fill="#3B6D11" fillOpacity="0.15" stroke="#3B6D11" strokeWidth="1.5"/>
+        <text x="380" y="240" textAnchor="middle" fontSize="11" fontWeight="bold" className="fill-[#3B6D11] dark:fill-[#97C459]">🟢 Gain Creator</text>
+        <text x="380" y="256" textAnchor="middle" fontSize="10" className="fill-slate-600 dark:fill-slate-400">{lang==='zh'?'創造獲益':'Create Gains'}</text>
+        <text x="500" y="245" textAnchor="middle" fontSize="13" fontWeight="bold" className="fill-[#004030] dark:fill-[#D8C3A5]">→ WTP</text>
+      </svg>
+    );
+  }
+  return null;
+};
+
+// ============================================
+// App 主程式
+// ============================================
+function App() {
+  const LS_KEY = 'OBM_SPA_analytics';
+  const LS_STU = 'OBM_SPA_student';
+  const loadLS = (key, fb) => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fb; } catch { return fb; } };
+
+  const [lang, setLang] = useState('en');
+  const [isDark, setIsDark] = useState(true);
+  const [module, setModule] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [ttsState, setTtsState] = useState('idle');
+  const [toast, setToast] = useState(null);
+  const [visited, setVisited] = useState(new Set([0]));
+  const [studentInfo, setStudentInfo] = useState(() => loadLS(LS_STU, { group:'', dept:'', id:'', nameEn:'', nameZh:'' }));
+  const [analytics, setAnalytics] = useState(() => loadLS(LS_KEY, {
+    time: Array(TOTAL).fill(0), clicks: Array(TOTAL).fill(0),
+    quizCorrect: Array(TOTAL).fill(0), quizTotal: Array(TOTAL).fill(0),
+    cardsRead: Array(TOTAL).fill(0), cardsTotal: Array(TOTAL).fill(0),
+    wrongTopics: {}
+  }));
+  const menuRef = useRef(null);
+  const enterTimeRef = useRef(Date.now());
+  const t = dict[lang];
+
+  // Toast 註冊
+  useEffect(() => {
+    window._showToast = (msg) => setToast(msg);
+    return () => { window._showToast = null; };
+  }, []);
+
+  // Dark mode
+  useEffect(() => { document.documentElement.classList.toggle('dark', isDark); }, [isDark]);
+
+  // LS 持久化
+  useEffect(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(analytics)); } catch {} }, [analytics]);
+  useEffect(() => { try { localStorage.setItem(LS_STU, JSON.stringify(studentInfo)); } catch {} }, [studentInfo]);
+
+  // 時間追蹤
+  useEffect(() => {
+    enterTimeRef.current = Date.now();
+    setVisited(v => { const n = new Set(v); n.add(module); return n; });
+    return () => {
+      const elapsed = Math.round((Date.now() - enterTimeRef.current) / 1000);
+      if (elapsed > 0) {
+        setAnalytics(a => {
+          const tm = [...a.time]; tm[module] += elapsed;
+          return { ...a, time: tm };
+        });
+      }
+    };
+  }, [module]);
+
+  // 點擊追蹤
+  useEffect(() => {
+    const onClick = () => {
+      setAnalytics(a => {
+        const c = [...a.clicks]; c[module] += 1;
+        return { ...a, clicks: c };
+      });
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, [module]);
+
+  // 漢堡外部點擊收合
+  useEffect(() => {
+    const onClick = (e) => {
+      if (menuOpen && menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [menuOpen]);
+
+  // Quiz 提交(= 覆蓋)
+  const handleQuizSubmit = (mid, correct, total, wrongQs, moduleName) => {
+    setAnalytics(a => {
+      const qc = [...a.quizCorrect], qt = [...a.quizTotal];
+      qc[mid] = correct; qt[mid] = total;
+      const wt = { ...a.wrongTopics }; wt[mid] = wrongQs || [];
+      return { ...a, quizCorrect: qc, quizTotal: qt, wrongTopics: wt };
+    });
+  };
+
+  // 卡片閱讀
+  const handleCardRead = (mid, readCount, shownCount, totalCount) => {
+    setAnalytics(a => {
+      const cr = [...a.cardsRead], ct = [...a.cardsTotal];
+      cr[mid] = readCount; ct[mid] = totalCount;
+      return { ...a, cardsRead: cr, cardsTotal: ct };
+    });
+  };
+
+  // TTS
+  const handleTTS = (action) => {
+    if (!('speechSynthesis' in window)) return;
+    if (action === 'stop') { speechSynthesis.cancel(); setTtsState('idle'); return; }
+    if (action === 'pause') { speechSynthesis.pause(); setTtsState('paused'); return; }
+    if (action === 'play') {
+      if (ttsState === 'paused') { speechSynthesis.resume(); setTtsState('playing'); return; }
+      speechSynthesis.cancel();
+      const sep = lang === 'zh' ? '。 ' : '. ';
+      let texts = [];
+      if (module === 0) {
+        texts = [t.m0_title, t.m0_intro, t.m0_why, t.m0_why_desc,
+          ...(t.m0_stats||[]).map(s=>`${s.label}: ${s.val}`),
+          ...(t.m0_modules||[]).map(m=>`${m.title}. ${m.desc}`)
+        ];
+      } else if (module >= 1 && module <= NUM_LEARN) {
+        const mk = `m${module}`;
+        texts = [
+          t[`${mk}_title`], t[`${mk}_overview`],
+          ...(t[`${mk}_highlights`]||[]),
+          t[`${mk}_p1`], t[`${mk}_p2`], t[`${mk}_p3`],
+          ...(t[`${mk}_terms`]||[]).flatMap(tm=>[tm.front, tm.back]),
+          t[`${mk}_wrapup`]
+        ];
+      } else if (module === IDX_LAB) {
+        texts = [t.mlab_title, t.mlab_desc, ...(t.mlab_labs||[]).map(l=>`${l.title}. ${l.desc||''}`)];
+      } else if (module === IDX_RES) {
+        texts = [t.mres_title, t.mres_desc];
+      } else if (module === IDX_ANA) {
+        const tc = analytics.quizCorrect.reduce((a,b)=>a+b,0);
+        const ta = analytics.quizTotal.reduce((a,b)=>a+b,0);
+        const oa = ta>0 ? Math.round(tc/ta*100) : 0;
+        const wk = [];
+        for (let i=1;i<=NUM_LEARN;i++) {
+          if (analytics.quizTotal[i]>0) {
+            const a = Math.round(analytics.quizCorrect[i]/analytics.quizTotal[i]*100);
+            if (a<75) wk.push({name:t[`m${i}_title`],acc:a});
+          }
+        }
+        wk.sort((a,b)=>a.acc-b.acc);
+        texts = [t.analytics_title, t.analytics_desc,
+          `${t.analytics_total_time}: ${analytics.time.reduce((a,b)=>a+b,0)}${t.analytics_sec}`,
+          `${t.analytics_total_clicks}: ${analytics.clicks.reduce((a,b)=>a+b,0)}${t.analytics_times}`,
+          `${t.analytics_overall_acc}: ${oa}%`
+        ];
+        if (wk.length) { texts.push(t.analytics_wp_tts_intro); wk.forEach(w=>texts.push(t.analytics_wp_tts_module.replace('{name}',w.name).replace('{acc}',w.acc))); }
+        else if (ta>0) texts.push(t.analytics_wp_tts_allpass);
+      }
+      texts = texts.filter(Boolean);
+      const utt = new SpeechSynthesisUtterance(texts.join(sep));
+      utt.rate = 0.95;
+      const voices = speechSynthesis.getVoices();
+      if (lang==='zh') {
+        const v = voices.find(v=>v.lang==='zh-TW'&&v.name.includes('Yating'))||voices.find(v=>v.lang==='zh-TW')||voices.find(v=>v.lang.startsWith('zh'));
+        if (v) utt.voice = v; utt.lang = 'zh-TW';
+      } else {
+        const v = voices.find(v=>v.lang==='en-GB'&&(v.name.includes('Male')||v.name.includes('Daniel')))||voices.find(v=>v.lang==='en-GB')||voices.find(v=>v.lang.startsWith('en'));
+        if (v) utt.voice = v; utt.lang = 'en-GB';
+      }
+      utt.onend = () => setTtsState('idle');
+      utt.onerror = () => setTtsState('idle');
+      speechSynthesis.speak(utt);
+      setTtsState('playing');
+    }
+  };
+
+  // 切換模組時停止 TTS
+  useEffect(() => {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    setTtsState('idle');
+  }, [module, lang]);
+
+  // CSV 匯出
+  const formCompleted = studentInfo.group && studentInfo.dept && studentInfo.id && studentInfo.nameEn && studentInfo.nameZh;
+  const exportCSV = () => {
+    if (!formCompleted) return;
+    const BOM = '\uFEFF';
+    const today = new Date();
+    const yyyymmdd = `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
+    const rows = [
+      ['Module','Module Name','Time (s)','Clicks','Correct','Answered','Total Q','Cards Read','Cards Total','Wrong Questions']
+    ];
+    for (let i=0; i<TOTAL; i++) {
+      let name = '';
+      if (i===0) name = dict.en.m0_nav;
+      else if (i<=NUM_LEARN) name = dict.en[`m${i}_nav`];
+      else if (i===IDX_LAB) name = dict.en.mlab_nav;
+      else if (i===IDX_RES) name = dict.en.mres_nav;
+      else if (i===IDX_ANA) name = dict.en.analytics_title;
+      const wrongs = (analytics.wrongTopics[i]||[]).map(w=>w.replace(/"/g,'""')).join(' | ');
+      rows.push([
+        i, `"${name}"`, analytics.time[i], analytics.clicks[i],
+        analytics.quizCorrect[i], analytics.quizCorrect[i] + (analytics.quizTotal[i] - analytics.quizCorrect[i] - 0),
+        analytics.quizTotal[i], analytics.cardsRead[i], analytics.cardsTotal[i],
+        `"${wrongs}"`
+      ]);
+    }
+    const csv = BOM + rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${dict.zh.brand}${dict.zh.title}_${studentInfo.nameEn}_${studentInfo.nameZh}_${yyyymmdd}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const clearHistory = () => {
+    if (!window.confirm(t.analytics_wp_clear_confirm)) return;
+    setAnalytics({
+      time: Array(TOTAL).fill(0), clicks: Array(TOTAL).fill(0),
+      quizCorrect: Array(TOTAL).fill(0), quizTotal: Array(TOTAL).fill(0),
+      cardsRead: Array(TOTAL).fill(0), cardsTotal: Array(TOTAL).fill(0),
+      wrongTopics: {}
+    });
+  };
+
+  // ============================================
+  // 渲染:M0 執行概要
+  // ============================================
+  const renderM0 = () => (
+    <div className="space-y-8 animate-fade-in">
+      <div className="bg-gradient-to-br from-[#004030] to-[#004030]/80 dark:from-[#D8C3A5]/20 dark:to-[#004030]/40 rounded-2xl p-8 md:p-12 text-white">
+        <p className="text-[#D8C3A5] font-medium text-sm tracking-widest uppercase mb-2">{t.brand} · {t.subtitle}</p>
+        <h1 className="text-3xl md:text-5xl font-serif font-black text-white mb-6">{t.m0_title}</h1>
+        <p className="text-base md:text-lg text-white/90 leading-relaxed mb-8">{t.m0_intro}</p>
+        <button onClick={() => { setModule(1); window.scrollTo({top:0,behavior:'smooth'}); }}
+          className="px-6 py-3 bg-[#D8C3A5] text-[#004030] font-bold rounded-xl hover:scale-105 transition-transform shadow-lg">
+          {t.m0_start}
+        </button>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {t.m0_stats.map((s,i)=>(
+          <div key={i} className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-slate-200 dark:border-slate-700 text-center">
+            <p className="text-3xl md:text-4xl font-serif font-black text-[#004030] dark:text-[#D8C3A5]">{s.val}</p>
+            <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">{s.label}</p>
+          </div>
+        ))}
+      </div>
+      <div>
+        <h2 className="text-2xl font-serif font-black text-[#004030] dark:text-[#D8C3A5] mb-2">{t.m0_why}</h2>
+        <p className="text-slate-600 dark:text-slate-300 mb-6 italic">{t.m0_why_desc}</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {t.m0_modules.map((m,i)=>(
+            <button key={i} onClick={() => { setModule(i+1); window.scrollTo({top:0,behavior:'smooth'}); }}
+              className="text-left bg-white dark:bg-slate-800 rounded-xl p-5 border border-slate-200 dark:border-slate-700 hover:border-[#004030] dark:hover:border-[#D8C3A5] hover:shadow-md transition-all group">
+              <span className="text-xs font-bold text-[#D8C3A5] dark:text-[#D8C3A5]/70 tracking-widest">{m.num}</span>
+              <h3 className="font-serif font-bold text-lg text-[#004030] dark:text-[#D8C3A5] mt-1 group-hover:underline">{m.title}</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">{m.desc}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  // ============================================
+  // 渲染:學習模組 M1-M6
+  // ============================================
+  const renderLearnModule = () => {
+    const mk = `m${module}`;
+    return (
+      <div className="space-y-6 text-base md:text-lg leading-relaxed text-slate-700 dark:text-slate-300 animate-fade-in">
+        <H2 icon={moduleH2Icons[module]} number={module}>{t[`${mk}_title`]}</H2>
+        <div className="bg-[#004030]/5 dark:bg-[#D8C3A5]/5 rounded-xl p-5 border-l-4 border-[#D8C3A5]">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-2">{t.overview_label}</h3>
+          <p>{t[`${mk}_overview`]}</p>
+        </div>
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">{t.highlights_label}</h3>
+          <div className="flex flex-wrap gap-2">
+            {t[`${mk}_highlights`].map((h,i) => (
+              <span key={i} className="px-3 py-1 bg-[#004030]/10 dark:bg-[#D8C3A5]/10 text-[#004030] dark:text-[#D8C3A5] rounded-full text-sm font-medium">{h}</span>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-4">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">{t.deep_dive_label}</h3>
+          <p>{t[`${mk}_p1`]}</p>
+          <p className="p-4 bg-slate-100 dark:bg-slate-800 rounded-lg italic font-serif text-slate-700 dark:text-slate-300">{t[`${mk}_p2`]}</p>
+          <p>{t[`${mk}_p3`]}</p>
+        </div>
+        <div className="flex justify-center py-4">
+          <ModuleSvg module={module} lang={lang} />
+        </div>
+        <FlipCardDeck key={`cards-${module}-${lang}`} terms={t[`${mk}_terms`]} t={t} moduleId={module} onCardRead={handleCardRead} />
+        <div className="bg-slate-100 dark:bg-slate-800 rounded-xl p-5">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-2">{t.wrapup_label}</h3>
+          <p className="italic">{t[`${mk}_wrapup`]}</p>
+        </div>
+        <ModuleQuiz key={`quiz-${module}-${lang}`} questions={t[`${mk}_q`]} t={t} moduleId={module} onQuizSubmit={handleQuizSubmit} moduleName={t[`${mk}_title`]} />
+      </div>
+    );
+  };
+
+  // ============================================
+  // 渲染:Lab
+  // ============================================
+  const renderLab = () => (
+    <div className="space-y-6 animate-fade-in">
+      <H2 icon={moduleH2Icons[IDX_LAB]} number={IDX_LAB}>{t.mlab_title}</H2>
+      <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{t.mlab_desc}</p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <LabPestelRadar lang={lang} />
+        <LabUserClassifier lang={lang} />
+        <Lab3HSelfCheck lang={lang} />
+        <LabWtpSimulator lang={lang} />
+      </div>
+    </div>
+  );
+
+  // ============================================
+  // 渲染:Resources
+  // ============================================
+  const renderResources = () => {
+    const groups = lang==='zh' ? [
+      { title:'📚 經典教科書與理論', items:[
+        { label:'Stephen Robbins · Organizational Behavior', url:'https://www.pearson.com/en-us/subject-catalog/p/organizational-behavior/P200000005978', desc:'組織行為學經典教科書,涵蓋三層次分析' },
+        { label:'Edgar Schein · Organizational Culture and Leadership', url:'https://www.wiley.com/en-us/Organizational+Culture+and+Leadership%2C+5th+Edition-p-9781119212034', desc:'組織文化研究經典,三層次文化模型' },
+        { label:"Porter · Competitive Strategy", url:'https://www.simonandschuster.com/books/Competitive-Strategy/Michael-E-Porter/9780743260886', desc:'五力分析的源頭,理解產業結構必讀' }
+      ]},
+      { title:'🛠️ 實務工具與架構', items:[
+        { label:"Osterwalder · Business Model Generation", url:'https://www.strategyzer.com/library/the-business-model-canvas', desc:'JTBD 與 Value Proposition Canvas 的權威來源' },
+        { label:'Christensen · Jobs To Be Done', url:'https://hbr.org/2016/09/know-your-customers-jobs-to-be-done', desc:'HBR 經典文章 — 從工作角度理解顧客需求' },
+        { label:'104 人力銀行 · JD 範例庫', url:'https://www.104.com.tw/jobs/main/', desc:'觀察 Job/Position/Title 在台灣實務的範例' }
+      ]},
+      { title:'🎓 學術期刊', items:[
+        { label:'Academy of Management Journal', url:'https://journals.aom.org/journal/amj', desc:'組織研究頂級期刊' },
+        { label:'Administrative Science Quarterly', url:'https://journals.sagepub.com/home/asq', desc:'組織理論與行為的核心期刊' },
+        { label:'Journal of Organizational Behavior', url:'https://onlinelibrary.wiley.com/journal/10991379', desc:'專注於組織行為的學術期刊' }
+      ]},
+      { title:'🇹🇼 台灣本土資源', items:[
+        { label:'國立暨南國際大學國際企業學系', url:'https://www.ibs.ncnu.edu.tw', desc:'本課程所在系所' },
+        { label:'勞動部勞動力發展署', url:'https://www.wda.gov.tw', desc:'台灣勞動法規與職能基準資源' },
+        { label:'天下雜誌 · 組織與管理專區', url:'https://www.cw.com.tw/topic/organization', desc:'台灣企業組織轉型的實務案例' }
+      ]}
+    ] : [
+      { title:'📚 Classic Textbooks & Theory', items:[
+        { label:'Stephen Robbins · Organizational Behavior', url:'https://www.pearson.com/en-us/subject-catalog/p/organizational-behavior/P200000005978', desc:'Classic OB textbook covering three-level analysis' },
+        { label:'Edgar Schein · Organizational Culture and Leadership', url:'https://www.wiley.com/en-us/Organizational+Culture+and+Leadership%2C+5th+Edition-p-9781119212034', desc:'Seminal work on organizational culture and its three layers' },
+        { label:'Porter · Competitive Strategy', url:'https://www.simonandschuster.com/books/Competitive-Strategy/Michael-E-Porter/9780743260886', desc:'The origin of Five Forces — essential for industry structure' }
+      ]},
+      { title:'🛠️ Practical Tools & Frameworks', items:[
+        { label:'Osterwalder · Business Model Generation', url:'https://www.strategyzer.com/library/the-business-model-canvas', desc:'Authoritative source on JTBD and Value Proposition Canvas' },
+        { label:'Christensen · Jobs To Be Done', url:'https://hbr.org/2016/09/know-your-customers-jobs-to-be-done', desc:'HBR classic — understanding customers through jobs' },
+        { label:'104 Job Bank · JD Library', url:'https://www.104.com.tw/jobs/main/', desc:'See how Job/Position/Title plays out in Taiwan practice' }
+      ]},
+      { title:'🎓 Academic Journals', items:[
+        { label:'Academy of Management Journal', url:'https://journals.aom.org/journal/amj', desc:'Top journal in organizational research' },
+        { label:'Administrative Science Quarterly', url:'https://journals.sagepub.com/home/asq', desc:'Core journal for org theory and behavior' },
+        { label:'Journal of Organizational Behavior', url:'https://onlinelibrary.wiley.com/journal/10991379', desc:'Specialized journal on organizational behavior' }
+      ]},
+      { title:'🇹🇼 Taiwan-Localized Resources', items:[
+        { label:'NCNU · Dept. of International Business Studies', url:'https://www.ibs.ncnu.edu.tw', desc:'Home department of this course' },
+        { label:'Workforce Development Agency, MOL', url:'https://www.wda.gov.tw', desc:'Taiwan labor regulations and competency standards' },
+        { label:'CommonWealth Magazine · Organization', url:'https://www.cw.com.tw/topic/organization', desc:'Real-world cases of Taiwan corporate transformation' }
+      ]}
+    ];
+    return (
+      <div className="space-y-6 animate-fade-in">
+        <H2 icon={moduleH2Icons[IDX_RES]} number={IDX_RES}>{t.mres_title}</H2>
+        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{t.mres_desc}</p>
+        {groups.map((g,gi)=>(
+          <div key={gi}>
+            <h3 className="font-serif font-bold text-lg text-[#004030] dark:text-[#D8C3A5] mb-3">{g.title}</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {g.items.map((it,i)=>(<LinkCard key={i} {...it} />))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  // ============================================
+  // 渲染:Analytics
+  // ============================================
+  const renderAnalytics = () => {
+    const totalTime = analytics.time.reduce((a,b)=>a+b,0);
+    const totalClicks = analytics.clicks.reduce((a,b)=>a+b,0);
+    const totalCorrect = analytics.quizCorrect.reduce((a,b)=>a+b,0);
+    const totalAnswered = analytics.quizTotal.reduce((a,b)=>a+b,0);
+    const overallAcc = totalAnswered > 0 ? Math.round(totalCorrect/totalAnswered*100) : 0;
+    const totalCardsRead = analytics.cardsRead.reduce((a,b)=>a+b,0);
+    const totalCardsAll = analytics.cardsTotal.reduce((a,b)=>a+b,0);
+    const cardUsage = totalCardsAll > 0 ? Math.round(totalCardsRead/totalCardsAll*100) : 0;
+
+    const weakModules = [];
+    for (let i=1; i<=NUM_LEARN; i++) {
+      if (analytics.quizTotal[i] > 0) {
+        const acc = Math.round(analytics.quizCorrect[i]/analytics.quizTotal[i]*100);
+        if (acc < 75) weakModules.push({ id:i, name:t[`m${i}_title`], acc, wrongs:analytics.wrongTopics[i]||[] });
+      }
+    }
+    weakModules.sort((a,b)=>a.acc-b.acc);
+
+    return (
+      <div className="space-y-6 animate-fade-in">
+        <H2 icon={moduleH2Icons[IDX_ANA]} number={IDX_ANA}>{t.analytics_title}</H2>
+        <p className="text-slate-600 dark:text-slate-300">{t.analytics_desc}</p>
+        <p className="text-xs text-green-600 dark:text-green-400">{t.analytics_wp_saved}</p>
+
+        {/* 學員資料表 */}
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-slate-200 dark:border-slate-700">
+          <h3 className="font-serif font-bold text-lg text-[#004030] dark:text-[#D8C3A5] mb-4">{t.analytics_form_title}</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">{t.analytics_group}</label>
+              <select value={studentInfo.group} onChange={e=>setStudentInfo({...studentInfo, group:e.target.value})}
+                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg">
+                <option value="">{t.analytics_group_select}</option>
+                {t.group_options.map(g=>(<option key={g} value={g}>{g}</option>))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">{t.analytics_dept}</label>
+              <input value={studentInfo.dept} onChange={e=>setStudentInfo({...studentInfo, dept:sanitizeName(e.target.value)})}
+                placeholder={t.analytics_dept_ph}
+                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg" />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">{t.analytics_id}</label>
+              <input value={studentInfo.id} onChange={e=>setStudentInfo({...studentInfo, id:sanitizeStudentId(e.target.value)})}
+                placeholder={t.analytics_id_ph}
+                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg" />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">{t.analytics_name_en}</label>
+              <input value={studentInfo.nameEn} onChange={e=>setStudentInfo({...studentInfo, nameEn:sanitizeName(e.target.value)})}
+                placeholder={t.analytics_name_en_ph}
+                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg" />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">{t.analytics_name_zh}</label>
+              <input value={studentInfo.nameZh} onChange={e=>setStudentInfo({...studentInfo, nameZh:sanitizeName(e.target.value)})}
+                placeholder={t.analytics_name_zh_ph}
+                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg" />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 mt-4">
+            <button onClick={exportCSV} disabled={!formCompleted}
+              className="px-4 py-2 text-sm bg-[#004030] dark:bg-[#D8C3A5] text-white dark:text-[#004030] font-bold rounded-lg disabled:opacity-40">
+              📥 {t.analytics_export_csv}
+            </button>
+            {!formCompleted && <span className="text-xs text-amber-600 dark:text-amber-400 self-center">{t.analytics_fill_required}</span>}
+            <button onClick={clearHistory}
+              className="px-4 py-2 text-sm bg-red-600 text-white font-bold rounded-lg hover:bg-red-700">
+              {t.analytics_wp_clear}
+            </button>
+          </div>
+        </div>
+
+        {/* 統計卡 4 個 */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {[
+            { label: t.analytics_total_time, val: `${totalTime}${t.analytics_sec}`, color:'text-[#185FA5] dark:text-[#85B7EB]' },
+            { label: t.analytics_total_clicks, val: `${totalClicks}${t.analytics_times}`, color:'text-[#0F6E56] dark:text-[#5DCAA5]' },
+            { label: t.analytics_overall_acc, val: `${overallAcc}%`, color:'text-[#993C1D] dark:text-[#F0997B]' },
+            { label: t.analytics_card_usage, val: `${cardUsage}%`, color:'text-[#7F77DD] dark:text-[#CECBF6]' }
+          ].map((s,i)=>(
+            <div key={i} className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-slate-200 dark:border-slate-700 text-center">
+              <p className="text-xs text-slate-500 mb-1">{s.label}</p>
+              <p className={`text-2xl md:text-3xl font-serif font-black ${s.color}`}>{s.val}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* 整體進度 */}
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-slate-200 dark:border-slate-700">
+          <h3 className="font-serif font-bold text-lg text-[#004030] dark:text-[#D8C3A5] mb-3">{t.analytics_progress_title}</h3>
+          <div className="space-y-2">
+            {modulesList.slice(0, NUM_LEARN+1).map(m=>{
+              const isVisited = visited.has(m.id);
+              const hasQuiz = analytics.quizTotal[m.id] > 0;
+              return (
+                <button key={m.id} onClick={()=>{ setModule(m.id); window.scrollTo({top:0,behavior:'smooth'}); }}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-900/50 text-left">
+                  <span className="text-lg">{m.icon}</span>
+                  <span className="text-xs text-slate-500 w-6">{m.num}.</span>
+                  <span className="flex-1 text-sm truncate">{t[m.title_key]}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded ${isVisited?'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400':'bg-slate-100 text-slate-500 dark:bg-slate-900 dark:text-slate-400'}`}>
+                    {isVisited ? t.analytics_progress_visited : t.analytics_progress_not_visited}
+                  </span>
+                  {hasQuiz && <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">{t.analytics_progress_quiz_done}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 弱點分析 */}
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-slate-200 dark:border-slate-700">
+          <h3 className="font-serif font-bold text-lg text-[#004030] dark:text-[#D8C3A5] mb-3">{t.analytics_wp_title}</h3>
+          {weakModules.length === 0 && totalAnswered > 0 && (
+            <p className="text-green-600 dark:text-green-400 font-medium">{t.analytics_wp_allpass}</p>
+          )}
+          {totalAnswered === 0 && (
+            <p className="text-slate-500">{lang==='zh'?'尚未完成任何模組測驗':'No quizzes completed yet'}</p>
+          )}
+          <div className="space-y-3">
+            {weakModules.map(w=>(
+              <div key={w.id} className="p-3 bg-red-50 dark:bg-red-900/10 rounded-lg border-l-4 border-red-400">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-sm">{w.name}</span>
+                  <span className="text-red-600 dark:text-red-400 font-bold">{w.acc}%</span>
+                </div>
+                {w.wrongs.length>0 && (
+                  <div className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                    <p className="font-medium mb-1">{t.analytics_wp_incorrect}</p>
+                    <ul className="list-disc list-inside space-y-0.5">
+                      {w.wrongs.map((q,i)=>(<li key={i} className="truncate">{q}</li>))}
+                    </ul>
+                  </div>
+                )}
+                <button onClick={()=>{ setModule(w.id); window.scrollTo({top:0,behavior:'smooth'}); }}
+                  className="mt-2 text-xs text-[#004030] dark:text-[#D8C3A5] underline">
+                  {t.analytics_wp_goto}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 各模組明細 */}
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 border border-slate-200 dark:border-slate-700 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+              <tr>
+                <th className="text-left py-2">{t.analytics_module}</th>
+                <th className="text-right py-2">{t.analytics_time}</th>
+                <th className="text-right py-2">{t.analytics_clicks}</th>
+                <th className="text-right py-2">{t.analytics_acc}</th>
+                <th className="text-right py-2 hidden md:table-cell">{t.analytics_correct_ans_total}</th>
+                <th className="text-right py-2 hidden md:table-cell">{t.analytics_cards_read_total}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {modulesList.map(m=>{
+                const acc = analytics.quizTotal[m.id] > 0
+                  ? `${Math.round(analytics.quizCorrect[m.id]/analytics.quizTotal[m.id]*100)}%`
+                  : t.analytics_no_data;
+                return (
+                  <tr key={m.id} className="border-b border-slate-100 dark:border-slate-700/50">
+                    <td className="py-2"><span className="text-xs text-slate-400">{m.num}.</span> {t[m.title_key]}</td>
+                    <td className="text-right py-2">{analytics.time[m.id]}{t.analytics_sec}</td>
+                    <td className="text-right py-2">{analytics.clicks[m.id]}</td>
+                    <td className="text-right py-2">{acc}</td>
+                    <td className="text-right py-2 hidden md:table-cell">{analytics.quizCorrect[m.id]}/{analytics.quizCorrect[m.id]}/{analytics.quizTotal[m.id]}</td>
+                    <td className="text-right py-2 hidden md:table-cell">{analytics.cardsRead[m.id]}/{analytics.cardsTotal[m.id]}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
+  // ============================================
+  // 主 return
+  // ============================================
+  const renderContent = () => {
+    if (module === 0) return renderM0();
+    if (module >= 1 && module <= NUM_LEARN) return renderLearnModule();
+    if (module === IDX_LAB) return renderLab();
+    if (module === IDX_RES) return renderResources();
+    if (module === IDX_ANA) return renderAnalytics();
+    return null;
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f4f4f4] dark:bg-[#121212] text-slate-800 dark:text-slate-200">
+      {/* HEADER */}
+      <header className="fixed top-0 left-0 right-0 h-16 bg-[#004030] dark:bg-slate-900 text-white z-50 shadow-lg border-b border-[#D8C3A5]/30">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+            {/* 漢堡 */}
+            <div className="relative" ref={menuRef}>
+              <button onClick={()=>setMenuOpen(!menuOpen)} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Menu">
+                {menuOpen ? <IconX/> : <IconMenu/>}
+              </button>
+              {menuOpen && (
+                <div className="absolute top-full left-0 mt-1 w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5rem)] overflow-y-auto bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 z-[100]">
+                  {modulesList.map(m => (
+                    <button key={m.id}
+                      onClick={()=>{ setModule(m.id); setMenuOpen(false); window.scrollTo({top:0,behavior:'smooth'}); }}
+                      className={`w-full flex items-center gap-3 px-4 py-3 text-sm border-b border-slate-100 dark:border-slate-700/50 hover:bg-slate-50 dark:hover:bg-slate-900/50 ${module===m.id?'bg-[#004030]/5 dark:bg-[#D8C3A5]/10':''}`}>
+                      <span className="text-lg">{m.icon}</span>
+                      <span className="text-xs text-slate-400 w-6 text-right">{m.num}.</span>
+                      <span className="flex-1 text-left text-slate-700 dark:text-slate-200 truncate">{t[m.title_key]}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {/* Home */}
+            <button onClick={()=>{ setModule(0); window.scrollTo({top:0,behavior:'smooth'}); }} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Home">
+              <IconHome size={18}/>
+            </button>
+            {/* Brand */}
+            <button onClick={()=>window.scrollTo({top:0,behavior:'smooth'})} className="flex items-center gap-2 min-w-0">
+              <span className="font-serif font-black text-[#D8C3A5] text-base sm:text-lg tracking-widest">{t.brand}</span>
+              <span className="hidden sm:inline font-serif font-bold text-xs md:text-sm truncate">{t.title}</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-1">
+            {/* TTS */}
+            {ttsState !== 'playing' && (
+              <button onClick={()=>handleTTS('play')} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Play"><IconPlay/></button>
+            )}
+            {ttsState === 'playing' && (
+              <button onClick={()=>handleTTS('pause')} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Pause"><IconPause/></button>
+            )}
+            {ttsState !== 'idle' && (
+              <button onClick={()=>handleTTS('stop')} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Stop"><IconSquare/></button>
+            )}
+            {/* 語言 */}
+            <button onClick={()=>setLang(lang==='zh'?'en':'zh')} className="px-2 py-1 text-xs sm:text-sm hover:bg-white/10 rounded-lg font-bold">
+              {lang==='zh'?'EN':'中'}
+            </button>
+            {/* 深淺 */}
+            <button onClick={()=>setIsDark(!isDark)} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Theme">
+              {isDark ? <IconSun/> : <IconMoon/>}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* MAIN AREA */}
+      <div className="flex flex-1 pt-16 overflow-x-hidden">
+        {/* SIDEBAR */}
+        <aside className="hidden md:block w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 h-[calc(100vh-4rem)] sticky top-16 overflow-y-auto">
+          <div className="p-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-3">{t.nav_modules}</p>
+            <nav className="space-y-1">
+              {modulesList.map(m=>(
+                <button key={m.id}
+                  onClick={()=>{ setModule(m.id); window.scrollTo({top:0,behavior:'smooth'}); }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg text-left
+                    ${module===m.id ? 'bg-[#004030] text-white dark:bg-[#D8C3A5] dark:text-[#004030] font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                  <span>{m.icon}</span>
+                  <span className="text-xs opacity-60 w-6">{m.num}.</span>
+                  <span className="flex-1 truncate">{t[m.title_key]}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        </aside>
+
+        {/* CONTENT */}
+        <main className="flex-1 min-w-0 overflow-x-hidden">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            {renderContent()}
+            {/* 底部導覽 */}
+            <div className="mt-12 flex justify-between items-center pt-8 border-t border-slate-300 dark:border-slate-700">
+              <button onClick={()=>{ setModule(Math.max(0,module-1)); window.scrollTo({top:0,behavior:'smooth'}); }}
+                disabled={module===0}
+                className="px-5 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-0 transition-opacity">
+                ← {t.nav_prev}
+              </button>
+              <button onClick={()=>{ setModule(Math.min(TOTAL-1,module+1)); window.scrollTo({top:0,behavior:'smooth'}); }}
+                disabled={module===TOTAL-1}
+                className="px-5 py-2 text-sm bg-[#004030] dark:bg-[#D8C3A5] text-white dark:text-[#004030] font-bold rounded-lg disabled:opacity-0 transition-opacity">
+                {t.nav_next} →
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      {/* FOOTER */}
+      <footer className="h-8 bg-[#004030] flex items-center justify-between px-3 sm:px-4 shrink-0">
+        <span className="text-[#D8C3A5]/60 text-[10px] sm:text-xs truncate">{t.date} · {t.copyright}</span>
+        <span className="text-[#D8C3A5]/60 text-[10px] sm:text-xs flex items-center gap-2 sm:gap-3 shrink-0">
+          <span className="hidden sm:inline">{t.architect_label}&nbsp;
+            <a href={t.architect_url} target="_blank" rel="noopener noreferrer" className="text-[#D8C3A5] hover:text-white underline">{t.architect_name}</a>
+          </span>
+          <button onClick={()=>window.scrollTo({top:0,behavior:'smooth'})} className="text-[#D8C3A5] hover:text-white font-bold">Top ↑</button>
+        </span>
+      </footer>
+
+      {/* Toast */}
+      {toast && <Toast message={toast} onDone={()=>setToast(null)} />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
